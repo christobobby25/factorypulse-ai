@@ -2,7 +2,7 @@
 
 A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
 
-> **Status: Milestone 1 (foundations) complete** ([validation record](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+> **Status: Milestone 2 (telemetry and streaming) complete** ([M2 validation](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
 
 ## Design package
 
@@ -39,7 +39,7 @@ Requirements: Docker, [uv](https://docs.astral.sh/uv/), make.
 
 ```bash
 make up          # start Postgres, apply migrations, seed demo tenants, run the API on :8000
-make test        # 202 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix, escalation)
+make test        # 262 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix), streaming e2e
 make check       # lint + strict type check + tests (what CI runs)
 make help        # all commands
 ```
@@ -56,11 +56,31 @@ curl -s "localhost:8000/api/v1/machines?limit=5" -H "Authorization: Bearer $TOKE
 
 The dev token issuer exists only for local use; settings refuse to enable it in staging or production, where Entra ID is the issuer.
 
+### Streaming: telemetry → anomalies → incidents
+
+```bash
+make streaming   # Event Hubs emulator + Azurite (ready after ~20 s)
+make workers     # terminal 1: stream processor, time-series sink, incident correlator
+make smoke       # terminal 2: 3 minutes of live telemetry for 120 machines with two faults and a plant outage
+```
+
+Then, as a demo user: `GET /api/v1/incidents`, `GET /api/v1/machine-states?state=FAULT`, `GET /api/v1/machines/{id}/telemetry?sensor_type=TEMPERATURE&bin_seconds=10`. Other ways to drive it:
+
+```bash
+make sim SCENARIO=mixed DURATION=3600              # real-time scenario (healthy, overheating, gradual_degradation,
+                                                   #   abnormal_vibration, sudden_failure, factory_downtime, mixed)
+cd backend && uv run fp-sim evaluate --synthetic --scenario mixed --duration 6600 --seeds 1 2 3   # detector precision/recall
+docker compose up -d --build                       # everything in containers, workers included
+```
+
+Detection on synthetic ground truth: 150/150 injected faults found with 0 false positives over 35 seeded runs. Live latency from telemetry enqueue to anomaly is about 40 ms (p50). See [M2 validation](docs/validation/M2.md) for the method and its caveats.
+
 ## Repository layout
 
 ```
-backend/            FastAPI service, domain logic, authorization, migrations, seed tool, tests
-deploy/local/       Local-only Postgres bootstrap
+backend/            FastAPI service, domain logic, authorization, streaming workers, simulator, migrations, tests
+deploy/local/       Local-only bootstrap: Postgres roles, Event Hubs emulator config, simulator scenarios
+schemas/            Event contracts as JSON Schema (generated: `fp-schemas export`)
 docs/architecture/  Design package (01–08)
 docs/adr/           Architecture decision records
 docs/validation/    Per-milestone validation records

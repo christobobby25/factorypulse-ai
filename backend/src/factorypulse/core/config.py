@@ -30,6 +30,21 @@ class Settings(BaseSettings):
     # Migration / seed connection: the schema owner. Never used by request handling.
     database_owner_url: str = "postgresql+psycopg://fp_owner:fp_owner_dev@localhost:5432/factorypulse"
     db_pool_size: int = 10
+    # Background workers (stream processor, ts sink, correlator) connect as fp_worker.
+    worker_database_url: str = "postgresql+psycopg://fp_worker_login:fp_worker_dev@localhost:5432/factorypulse"
+
+    # Streaming. Local defaults target the Event Hubs emulator + Azurite from docker-compose.yml.
+    eventhub_connection_string: str = (
+        "Endpoint=sb://localhost;SharedAccessKeyName=RootManageSharedAccessKey;"
+        "SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;"
+    )
+    eventhub_name: str = "telemetry"
+    checkpoint_storage_connection_string: str = (
+        "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;"
+        "AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;"
+        "BlobEndpoint=http://localhost:10000/devstoreaccount1;"
+    )
+    checkpoint_container: str = "eh-checkpoints"
 
     # Token validation. With dev auth enabled, the API trusts its own local issuer.
     auth_issuer: str = "https://dev-issuer.factorypulse.local"

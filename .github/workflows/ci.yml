@@ -32,8 +32,12 @@ jobs:
     env:
       FP_ENVIRONMENT: test
       FP_REQUIRE_DB: "1"
+      FP_REQUIRE_STREAMING: "1"
     steps:
       - uses: actions/checkout@v4
+      - name: Start Event Hubs emulator + Azurite (for the streaming e2e test)
+        working-directory: .
+        run: docker compose up -d azurite eventhubs
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -43,14 +47,24 @@ jobs:
         run: uv run ruff check src tests migrations && uv run ruff format --check src tests migrations
       - name: Type check
         run: uv run mypy
-      - name: Tests (unit, integration, security, migrations, RLS coverage)
+      - name: Wait for the Event Hubs emulator
+        working-directory: .
+        run: |
+          timeout 180 bash -c 'until docker compose logs eventhubs 2>&1 | grep -q "Successfully Up"; do sleep 3; done' \
+            || { docker compose logs eventhubs; exit 1; }
+      - name: Tests (unit, integration, security, migrations, RLS coverage, streaming e2e)
         run: uv run pytest --junitxml=test-results.xml
+      - name: Detection-quality report
+        if: always()
+        run: uv run fp-sim evaluate --synthetic --scenario mixed --duration 6600 --seeds 3 5 8 | tee detection-quality.jsonl
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-results
-          path: backend/test-results.xml
+          path: |
+            backend/test-results.xml
+            backend/detection-quality.jsonl
 
   docker:
     runs-on: ubuntu-latest

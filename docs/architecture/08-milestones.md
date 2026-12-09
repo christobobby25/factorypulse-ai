@@ -18,13 +18,14 @@ factorypulse-ai/
       timeseries/  TimeSeriesStore protocol: ADX + local adapters, KQL function catalog
       stream/      stream-processor: windows, detectors, dedup
       incidents/   correlator
+      bus/         event bus (Postgres emulation of Service Bus locally; Service Bus adapter in M4)
+      simulator/   fp-sim: fleet, machine physics, scenarios, transports, ground truth, evaluation
       tools/       ToolSpec registry + gateway (shared by agents & MCP)
       agents/      LangGraph graphs, prompts/, definitions, budgets
       executor/    approved action handlers
       mcp_server/  FastMCP app
     migrations/    Alembic
-    tests/         unit/ integration/ security/
-  simulator/       fp-sim package: profiles, machine models, scenarios, transports, ground-truth manifests
+    tests/         unit/ integration/ security/ e2e/
   frontend/        Vite + React + TS + Tailwind + shadcn/ui + React Query + Recharts
   functions/       Azure Functions app (timers, DLQ)
   infra/           Terraform (see doc 07)
@@ -45,14 +46,15 @@ factorypulse-ai/
 * **Scenarios** are composable timed perturbations: `gradual_degradation` (bearing wear → vibration EWMA drift → temperature), `sudden_failure`, `overheating`, `abnormal_vibration`, `production_defects` (defect-rate spike tied to a material lot), `supplier_disruption` and `material_shortage` (ERP events through the API), `factory_downtime` (utility loss → all machines `STOPPED`/`OFFLINE`).
 * **Outputs:** live (IoT Hub device SDK, Event Hubs gateway, stdout/file) and **history backfill** (Parquet / direct ADX ingestion for 50M+ records), plus a ground-truth manifest per run.
 * **Rate control:** events/s target with token-bucket pacing; speed-up factor for compressed time.
+* **Where it lives (M2):** the backend package `factorypulse.simulator`, not a separate top-level package. It shares the event models and the asset registry, and `fp-sim evaluate` runs the real stream processor in-process. M2 ships the live Event Hubs and JSON Lines transports and five scenarios (`overheating`, `gradual_degradation`, `abnormal_vibration`, `sudden_failure`, `factory_downtime`) plus a `mixed` preset and YAML scenario files. The IoT Hub transport and history backfill arrive with M4/M10.
 
 ## Milestones
 
 | # | Milestone | Scope | Exit criteria |
 |---|---|---|---|
 | **M0** | Architecture *(this)* | Architecture, ER, RBAC, events, API, agents, infra plan, ADRs | Reviewed and approved by the project owner |
-| **M1** | Foundations: tenancy and security core | Monorepo skeleton; docker compose (Postgres); FastAPI app with settings, logging and OTel; Alembic migrations for identity, RBAC and asset hierarchy plus RLS; authz engine with `permissions.yaml`; local dev OIDC issuer; asset APIs (factories → sensors); seed generator (small profile); CI (lint, types, unit, integration, migration up/down, RLS coverage) | Cross-tenant, RLS, matrix-conformance and escalation suites green; `make up && make seed` gives a running API with 2 orgs |
-| **M2** | Telemetry and streaming | Simulator (deterministic, `overheating`, `gradual_degradation`, `sudden_failure`); Event Hubs emulator transport; stream-processor (dedup, windows, 4 detectors, `machine_state` upsert); `TimeSeriesStore` (Kustainer + local adapter); anomalies → Service Bus emulator → correlator → incidents (outbox, idempotent consumers, DLQ); telemetry and incident APIs | Ground-truth test: scenarios detected with precision/recall ≥ targets and p95 detection latency recorded locally; replay produces no duplicates |
+| **M1** ✅ | Foundations: tenancy and security core | Monorepo skeleton; docker compose (Postgres); FastAPI app with settings, logging and OTel; Alembic migrations for identity, RBAC and asset hierarchy plus RLS; authz engine with `permissions.yaml`; local dev OIDC issuer; asset APIs (factories → sensors); seed generator (small profile); CI (lint, types, unit, integration, migration up/down, RLS coverage) | Cross-tenant, RLS, matrix-conformance and escalation suites green; `make up && make seed` gives a running API with 2 orgs |
+| **M2** ✅ | Telemetry and streaming | Simulator (deterministic, `overheating`, `gradual_degradation`, `sudden_failure`); Event Hubs emulator transport; stream-processor (dedup, windows, 4 detectors, `machine_state` upsert); `TimeSeriesStore` (local adapter; Kustainer does not run on Apple Silicon, so the ADX adapter moved to M4); anomalies → Service Bus emulator → correlator → incidents (outbox, idempotent consumers, DLQ); telemetry and incident APIs | Ground-truth test: scenarios detected with precision/recall ≥ targets and p95 detection latency recorded locally; replay produces no duplicates |
 | **M3** | Vertical slice: agent → approval → execution → UI | Tool gateway; Predictive Maintenance agent (LangGraph, Foundry model via config, scripted fake for tests); approval workflow with full SoD; action-executor (maintenance work order, machine shutdown record); audit hash chain; React app: Login, Machine Monitoring (live SSE), Incident view, Agent Activity (trace), Approvals, Work Orders | End to end locally: run `overheating` → incident → agent proposes work order → Maintenance Manager approves → work order exists → audit trail complete. Playwright E2E test of this flow. **First demo.** |
 | **M4** | Infrastructure as code (zero-cost) | Full tier-C Terraform (modules + dev/staging/prod configs, managed identities, OIDC); `infra.yml` CI validation; tier-B free-tier config; OpenTelemetry tracing end to end locally (Jaeger/Aspire dashboard container) | `terraform validate` + tflint + Checkov green in CI; one trace spans reading → execution locally; optional free-tier deploy documented |
 | **M5** | Multi-agent and MCP | Orchestrator + Production, Quality and Supply Chain agents; AI Search knowledge index; Content Safety Prompt Shields; budgets; agent versioning; MCP server (12 tools, Entra OAuth); evaluation harness + first report | Eval gates met (doc 06 §7); MCP tools pass the same security suite as the REST API |

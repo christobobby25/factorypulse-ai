@@ -59,5 +59,5 @@ def configure_logging(service: str, level: str = "INFO") -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(level)
-    for noisy in ("uvicorn.access",):
+    for noisy in ("uvicorn.access", "azure", "uamqp"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

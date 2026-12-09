@@ -243,6 +243,9 @@ roles:
       inventory_item: R
       agent_run: RX
       approval_request: R
+    field_restrictions:
+      # Matrix note 5: aggregated telemetry only (>= 1 minute bins); raw series are denied.
+      telemetry:read: [aggregated]
 
   auditor:
     name: Auditor

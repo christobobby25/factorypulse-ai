@@ -1,5 +1,5 @@
 # FactoryPulse AI: local developer commands (requires Docker and uv).
-.PHONY: help up down db migrate seed reseed api test test-unit lint typecheck check stack logs
+.PHONY: help up down db migrate seed reseed api test test-unit lint typecheck check stack logs streaming workers sim smoke
 
 BACKEND := cd backend &&
 
@@ -23,8 +23,20 @@ api:             ## Run the API with auto-reload on http://localhost:8000
 
 up: seed api     ## db + migrate + seed + run API
 
-stack:           ## Run postgres + migrate + api fully in containers
-	docker compose up -d --build --wait
+stack:           ## Run everything in containers: postgres, emulators, api, streaming workers
+	docker compose up -d --build
+
+streaming:       ## Start the Event Hubs emulator + Azurite (about 20 s to become ready)
+	docker compose up -d azurite eventhubs
+
+workers: streaming  ## Run all streaming workers in one local process (Ctrl-C to stop)
+	$(BACKEND) uv run fp-worker all
+
+sim:             ## Stream healthy telemetry in real time (SCENARIO=mixed DURATION=3600 SPEED=1 to vary)
+	$(BACKEND) uv run fp-sim run --scenario $(or $(SCENARIO),healthy) --duration $(or $(DURATION),3600) --speed $(or $(SPEED),1)
+
+smoke:           ## 3-minute live fault scenario (needs `make workers` running in another terminal)
+	$(BACKEND) uv run fp-sim run --scenario-file ../deploy/local/scenarios/smoke.yaml --duration 200
 
 down:            ## Stop containers (keeps data volume)
 	docker compose down
@@ -32,7 +44,7 @@ down:            ## Stop containers (keeps data volume)
 logs:            ## Tail container logs
 	docker compose logs -f
 
-test: db         ## Run all backend tests (unit, integration, security)
+test: db         ## Run all backend tests (streaming e2e runs when the emulator is up: make streaming)
 	$(BACKEND) uv run pytest
 
 test-unit:       ## Run unit tests only (no database)

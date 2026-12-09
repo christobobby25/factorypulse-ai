@@ -20,7 +20,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import UserDefinedType
 
@@ -224,3 +224,71 @@ class AuditEvent(Base):
     trace_id: Mapped[str | None] = mapped_column(String(32))
     prev_hash: Mapped[bytes | None] = mapped_column(LargeBinary)
     hash: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+# ---------------------------------------------------------------- operations (M2)
+
+
+class MachineState(Base):
+    __tablename__ = "machine_state"
+    machine_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    organization_id: Mapped[uuid.UUID]
+    state: Mapped[str] = mapped_column(String(16))
+    last_readings: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    health_score: Mapped[float] = mapped_column(Numeric(5, 1, asdecimal=False))
+    active_anomalies: Mapped[int] = mapped_column(Integer)
+    operating_hours: Mapped[float | None] = mapped_column(Numeric(12, 3, asdecimal=False))
+    production_count: Mapped[int | None] = mapped_column(BigInteger)
+    last_error_code: Mapped[str | None] = mapped_column(String(32))
+    last_seq: Mapped[int] = mapped_column(BigInteger)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MachineAnomaly(Base):
+    __tablename__ = "machine_anomalies"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    organization_id: Mapped[uuid.UUID]
+    machine_id: Mapped[uuid.UUID]
+    line_id: Mapped[uuid.UUID]
+    factory_id: Mapped[uuid.UUID]
+    incident_id: Mapped[uuid.UUID | None]
+    detector: Mapped[str] = mapped_column(String(40))
+    anomaly_type: Mapped[str] = mapped_column(String(40))
+    severity: Mapped[str] = mapped_column(String(10))
+    sensor_type: Mapped[str | None] = mapped_column(String(16))
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    evidence: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    dedup_key: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(16))
+    acknowledged_by: Mapped[uuid.UUID | None]
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    detected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source_enqueued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scope_path: Mapped[str] = mapped_column(Ltree())
+
+
+class Incident(Base):
+    __tablename__ = "incidents"
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    organization_id: Mapped[uuid.UUID]
+    factory_id: Mapped[uuid.UUID]
+    line_id: Mapped[uuid.UUID | None]
+    correlation_key: Mapped[str] = mapped_column(String(200))
+    title: Mapped[str] = mapped_column(String(300))
+    status: Mapped[str] = mapped_column(String(16))
+    severity: Mapped[str] = mapped_column(String(10))
+    anomaly_types: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    machine_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)))
+    anomaly_count: Mapped[int] = mapped_column(Integer)
+    opened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_anomaly_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution_note: Mapped[str | None] = mapped_column(Text)
+    last_agent_task_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scope_path: Mapped[str] = mapped_column(Ltree())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_by: Mapped[uuid.UUID | None]
+    version: Mapped[int] = mapped_column(Integer)

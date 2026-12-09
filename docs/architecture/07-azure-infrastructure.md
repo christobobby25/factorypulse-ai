@@ -8,7 +8,7 @@ This is a portfolio project with a **US$0 budget**. The infrastructure is theref
 
 | Tier | What runs | Cost | Status |
 |---|---|---|---|
-| **A. Local (primary)** | Full platform in docker compose: Postgres, Event Hubs emulator, Service Bus emulator, ADX emulator (Kustainer) or local adapter, all services, React UI. LLM via GitHub Models (free, rate-limited) or Ollama, or the scripted fake model in tests. | $0 | Default for development, demos, benchmarks |
+| **A. Local (primary)** | Full platform in docker compose: Postgres, Event Hubs emulator + Azurite, Postgres-backed event bus (Service Bus semantics), Postgres time-series adapter (ADX adapter tested against Kustainer on x86 CI), all services, React UI. LLM via GitHub Models (free, rate-limited) or Ollama, or the scripted fake model in tests. | $0 | Default for development, demos, benchmarks |
 | **B. Azure free tier (optional live link)** | Container Apps (monthly free grant, scale to zero), IoT Hub **F1** consumed through its built-in Event Hubs-compatible endpoint (no paid Event Hubs), ADX **free cluster**, AI Search **Free**, Functions free grant, Log Analytics free ingestion allowance; Postgres on an external free host (e.g. Neon); LLM via GitHub Models. Service Bus is replaced by the Postgres-backed queue adapter. | $0 within quotas; **set a US$1 budget alert first** | Optional; quotas must be re-checked before deploying |
 | **C. Full Azure reference architecture** | Everything in §2 onward | See §8 | **Written in Terraform and validated in CI (`fmt`, `validate`, `tflint`, Checkov), never applied** unless the owner later funds it |
 

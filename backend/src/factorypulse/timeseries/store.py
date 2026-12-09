@@ -1,0 +1,156 @@
+"""Time-series storage behind one interface (ADR-0007).
+
+* ``PostgresTimeSeriesStore``: zero-cost local tier. Raw readings in ``ts_readings`` (PK on machine, sensor
+  and seq = duplicate protection), per-minute rollups in ``ts_minute``.
+* Azure tier: Azure Data Explorer (doc 02 §8). Its adapter lands with the infrastructure milestone (M4),
+  because the ADX emulator cannot run on the ARM development machine.
+
+Writes are idempotent: only readings that were actually inserted (not duplicates) feed the minute rollups.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Protocol
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from factorypulse.core.db import set_tenant_context
+from factorypulse.events.models import MachineTelemetry, ReadingQuality
+
+MAX_POINTS = 10_000
+
+
+@dataclass(frozen=True)
+class SeriesPoint:
+    ts: datetime
+    avg: float
+    min: float
+    max: float
+    n: int
+
+
+class TimeSeriesStore(Protocol):
+    async def write(self, session: AsyncSession, messages: list[MachineTelemetry]) -> int: ...
+
+    async def series(
+        self,
+        session: AsyncSession,
+        machine_id: uuid.UUID,
+        sensor_type: str,
+        start: datetime,
+        end: datetime,
+        bin_seconds: int,
+    ) -> list[SeriesPoint]: ...
+
+
+class PostgresTimeSeriesStore:
+    async def write(self, session: AsyncSession, messages: list[MachineTelemetry]) -> int:
+        """Insert readings (all organizations in ``messages``); returns the number of new readings."""
+        by_org: dict[uuid.UUID, list[MachineTelemetry]] = defaultdict(list)
+        for m in messages:
+            by_org[m.org_id].append(m)
+        inserted_total = 0
+        for org_id, msgs in by_org.items():
+            await set_tenant_context(session, org_id=org_id, actor_type="SYSTEM")
+            cols: dict[str, list[object]] = {k: [] for k in ("machine", "sensor", "ts", "seq", "value", "quality")}
+            for m in msgs:
+                for r in m.readings:
+                    if r.quality is ReadingQuality.BAD:
+                        continue
+                    cols["machine"].append(m.machine_id)
+                    cols["sensor"].append(r.type)
+                    cols["ts"].append(m.ts)
+                    cols["seq"].append(m.seq)
+                    cols["value"].append(r.value)
+                    cols["quality"].append(r.quality.value)
+            if not cols["machine"]:
+                continue
+            rows = (
+                await session.execute(
+                    text("""
+                    INSERT INTO ts_readings (organization_id, machine_id, sensor_type, ts, seq, value, quality)
+                    SELECT :org, * FROM unnest(CAST(:machine AS uuid[]), CAST(:sensor AS text[]),
+                        CAST(:ts AS timestamptz[]), CAST(:seq AS bigint[]), CAST(:value AS float8[]),
+                        CAST(:quality AS text[]))
+                    ON CONFLICT DO NOTHING
+                    RETURNING machine_id, sensor_type, date_trunc('minute', ts), value
+                """),
+                    {"org": org_id, **cols},
+                )
+            ).all()
+            inserted_total += len(rows)
+            if not rows:
+                continue
+            agg: dict[tuple[uuid.UUID, str, datetime], list[float]] = {}
+            for machine, sensor, minute, value in rows:
+                a = agg.get((machine, sensor, minute))
+                if a is None:
+                    agg[(machine, sensor, minute)] = [1, value, value, value]
+                else:
+                    a[0] += 1
+                    a[1] += value
+                    a[2] = min(a[2], value)
+                    a[3] = max(a[3], value)
+            keys = list(agg)
+            await session.execute(
+                text("""
+                    INSERT INTO ts_minute (organization_id, machine_id, sensor_type, minute, n, sum_value,
+                                           min_value, max_value)
+                    SELECT :org, * FROM unnest(CAST(:machine AS uuid[]), CAST(:sensor AS text[]),
+                        CAST(:minute AS timestamptz[]), CAST(:n AS int[]), CAST(:s AS float8[]),
+                        CAST(:mn AS float8[]), CAST(:mx AS float8[]))
+                    ON CONFLICT (machine_id, sensor_type, minute) DO UPDATE SET
+                        n = ts_minute.n + EXCLUDED.n,
+                        sum_value = ts_minute.sum_value + EXCLUDED.sum_value,
+                        min_value = least(ts_minute.min_value, EXCLUDED.min_value),
+                        max_value = greatest(ts_minute.max_value, EXCLUDED.max_value)
+                """),
+                {
+                    "org": org_id,
+                    "machine": [k[0] for k in keys],
+                    "sensor": [k[1] for k in keys],
+                    "minute": [k[2] for k in keys],
+                    "n": [int(agg[k][0]) for k in keys],
+                    "s": [agg[k][1] for k in keys],
+                    "mn": [agg[k][2] for k in keys],
+                    "mx": [agg[k][3] for k in keys],
+                },
+            )
+        return inserted_total
+
+    async def series(
+        self,
+        session: AsyncSession,
+        machine_id: uuid.UUID,
+        sensor_type: str,
+        start: datetime,
+        end: datetime,
+        bin_seconds: int,
+    ) -> list[SeriesPoint]:
+        """Binned series. Bins of 60 s or more read the minute rollup; finer bins read raw readings."""
+        if bin_seconds >= 60 and bin_seconds % 60 == 0:
+            sql = """
+                SELECT date_bin(make_interval(secs => :bin), minute, TIMESTAMPTZ '2000-01-01') AS b,
+                       sum(sum_value) / sum(n), min(min_value), max(max_value), sum(n)::int
+                FROM ts_minute
+                WHERE machine_id = :machine AND sensor_type = :sensor AND minute >= :start AND minute < :end
+                GROUP BY b ORDER BY b
+            """
+        else:
+            sql = """
+                SELECT date_bin(make_interval(secs => :bin), ts, TIMESTAMPTZ '2000-01-01') AS b,
+                       avg(value), min(value), max(value), count(*)::int
+                FROM ts_readings
+                WHERE machine_id = :machine AND sensor_type = :sensor AND ts >= :start AND ts < :end
+                GROUP BY b ORDER BY b
+            """
+        rows = await session.execute(
+            text(sql),
+            {"bin": bin_seconds, "machine": machine_id, "sensor": sensor_type, "start": start, "end": end},
+        )
+        return [SeriesPoint(ts=r[0], avg=float(r[1]), min=float(r[2]), max=float(r[3]), n=r[4]) for r in rows]

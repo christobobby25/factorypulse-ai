@@ -1,0 +1,121 @@
+{
+  "$defs": {
+    "AnomalyType": {
+      "enum": [
+        "OVERHEATING",
+        "ABNORMAL_VIBRATION",
+        "DEGRADATION",
+        "OUT_OF_RANGE",
+        "FAULT",
+        "OFFLINE",
+        "THROUGHPUT_DROP"
+      ],
+      "title": "AnomalyType",
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ],
+      "title": "Severity",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.factorypulse.dev/anomaly.detected.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.anomaly.detected.v1`. com.factorypulse.anomaly.detected.v1",
+  "properties": {
+    "anomaly_id": {
+      "format": "uuid",
+      "title": "Anomaly Id",
+      "type": "string"
+    },
+    "anomaly_type": {
+      "$ref": "#/$defs/AnomalyType"
+    },
+    "dedup_key": {
+      "title": "Dedup Key",
+      "type": "string"
+    },
+    "detector": {
+      "title": "Detector",
+      "type": "string"
+    },
+    "evidence": {
+      "additionalProperties": true,
+      "title": "Evidence",
+      "type": "object"
+    },
+    "factory_id": {
+      "format": "uuid",
+      "title": "Factory Id",
+      "type": "string"
+    },
+    "line_id": {
+      "format": "uuid",
+      "title": "Line Id",
+      "type": "string"
+    },
+    "machine_id": {
+      "format": "uuid",
+      "title": "Machine Id",
+      "type": "string"
+    },
+    "sensor_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sensor Type"
+    },
+    "severity": {
+      "$ref": "#/$defs/Severity"
+    },
+    "source_enqueued_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Source Enqueued At"
+    },
+    "window_end": {
+      "format": "date-time",
+      "title": "Window End",
+      "type": "string"
+    },
+    "window_start": {
+      "format": "date-time",
+      "title": "Window Start",
+      "type": "string"
+    }
+  },
+  "required": [
+    "anomaly_id",
+    "machine_id",
+    "line_id",
+    "factory_id",
+    "detector",
+    "anomaly_type",
+    "severity",
+    "window_start",
+    "window_end",
+    "dedup_key"
+  ],
+  "title": "AnomalyDetected",
+  "type": "object"
+}

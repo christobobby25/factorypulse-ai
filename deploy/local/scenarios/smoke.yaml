@@ -1,0 +1,19 @@
+# Live smoke test (about 3 minutes at --speed 1) for the default seed (`make seed`):
+# two machine faults on different lines, then a 60 s utility outage at one factory.
+# Deterministic detectors only (no 5-minute statistical warm-up needed).
+#   fp-sim run --scenario-file ../deploy/local/scenarios/smoke.yaml --duration 200 --ground-truth gt.json
+seed: 42
+injections:
+  - kind: sudden_failure
+    asset_tag: JOL01-01-02
+    onset_s: 45
+    duration_s: 120
+    params: {error_code: E-SPINDLE-OVERLOAD}
+  - kind: sudden_failure
+    asset_tag: TAM01-02-03
+    onset_s: 60
+    duration_s: 120
+  - kind: factory_downtime
+    factory_code: LAN02
+    onset_s: 90
+    duration_s: 60

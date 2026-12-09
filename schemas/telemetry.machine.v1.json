@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "MachineRunState": {
+      "enum": [
+        "RUNNING",
+        "IDLE",
+        "STOPPED",
+        "FAULT",
+        "MAINTENANCE",
+        "OFFLINE"
+      ],
+      "title": "MachineRunState",
+      "type": "string"
+    },
+    "Reading": {
+      "additionalProperties": false,
+      "properties": {
+        "quality": {
+          "$ref": "#/$defs/ReadingQuality",
+          "default": "GOOD"
+        },
+        "sensor_id": {
+          "format": "uuid",
+          "title": "Sensor Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "TEMPERATURE",
+            "VIBRATION",
+            "PRESSURE",
+            "RPM",
+            "POWER"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "unit": {
+          "maxLength": 16,
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "sensor_id",
+        "type",
+        "value",
+        "unit"
+      ],
+      "title": "Reading",
+      "type": "object"
+    },
+    "ReadingQuality": {
+      "enum": [
+        "GOOD",
+        "UNCERTAIN",
+        "BAD"
+      ],
+      "title": "ReadingQuality",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.factorypulse.dev/telemetry.machine.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.telemetry.machine.v1`. com.factorypulse.telemetry.machine.v1``: one message per machine per tick.",
+  "properties": {
+    "error_code": {
+      "anyOf": [
+        {
+          "maxLength": 32,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error Code"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "factory_id": {
+      "format": "uuid",
+      "title": "Factory Id",
+      "type": "string"
+    },
+    "line_id": {
+      "format": "uuid",
+      "title": "Line Id",
+      "type": "string"
+    },
+    "machine_id": {
+      "format": "uuid",
+      "title": "Machine Id",
+      "type": "string"
+    },
+    "operating_hours": {
+      "minimum": 0,
+      "title": "Operating Hours",
+      "type": "number"
+    },
+    "org_id": {
+      "format": "uuid",
+      "title": "Org Id",
+      "type": "string"
+    },
+    "production_count": {
+      "minimum": 0,
+      "title": "Production Count",
+      "type": "integer"
+    },
+    "readings": {
+      "items": {
+        "$ref": "#/$defs/Reading"
+      },
+      "maxItems": 32,
+      "title": "Readings",
+      "type": "array"
+    },
+    "seq": {
+      "description": "Monotonic per machine: tick index since epoch, so replays dedupe",
+      "minimum": 0,
+      "title": "Seq",
+      "type": "integer"
+    },
+    "state": {
+      "$ref": "#/$defs/MachineRunState"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "org_id",
+    "factory_id",
+    "line_id",
+    "machine_id",
+    "seq",
+    "ts",
+    "state",
+    "operating_hours",
+    "production_count",
+    "readings"
+  ],
+  "title": "MachineTelemetry",
+  "type": "object"
+}

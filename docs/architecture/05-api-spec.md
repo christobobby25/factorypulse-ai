@@ -56,12 +56,16 @@ Routes are flat with parent ids in the body or query (rather than nested paths),
 
 | Method & path | Perm | Notes |
 |---|---|---|
-| `GET /machines/{id}/telemetry?sensor_type&from&to&bin` | `telemetry:read` | ADX `MachineSeries`; `bin` ≥ 1s (≥ 1m for executives); max 10k points |
+| `GET /machine-states?factory_id&line_id&state&max_health` | `telemetry:read` | Live state of every machine in scope (health score, active anomalies, last readings). Cursor-paginated |
 | `GET /machines/{id}/state` | `telemetry:read` | From `machine_state` |
-| `GET /lines/{id}/health?from&to` | `telemetry:read` | ADX `LineHealth` |
-| `GET /anomalies` · `GET /anomalies/{id}` · `POST /anomalies/{id}/acknowledge` | `anomaly:*` | |
-| `GET /incidents` · `GET /incidents/{id}` · `PATCH /incidents/{id}` | `incident:*` | Includes linked anomalies, runs, approvals, work orders |
-| `POST /incidents/{id}/investigate` | `agent_run:execute` | Queues an orchestrator run (respects budget) |
+| `GET /machines/{id}/telemetry?sensor_type&from&to&bin_seconds` | `telemetry:read` | Bins of avg/min/max/count. `bin_seconds` ≥ 60 reads the per-minute rollup, smaller bins read raw readings. Auto bin ≤ 720 points; max 10k points; range ≤ 31 days. Executives: ≥ 60 s only (403 otherwise; an auto bin is raised to 60 s) |
+| `GET /lines/{id}/health?from&to` | `telemetry:read` | *M4 (ADX `LineHealth`)* |
+| `GET /anomalies?factory_id&line_id&machine_id&incident_id&status&min_severity&anomaly_type&since` | `anomaly:read` | Newest first (keyset cursor on `window_start, id`) |
+| `GET /anomalies/{id}` · `POST /anomalies/{id}/acknowledge` | `anomaly:read` · `anomaly:update` | Acknowledge is idempotent and audited |
+| `GET /incidents?factory_id&line_id&status&open_only&min_severity` | `incident:read` | Factory-wide incidents (e.g. outages) are visible to users scoped below that factory |
+| `GET /incidents/{id}` | `incident:read` | Returns `ETag`; includes linked anomalies (those the caller may read). Runs, approvals and work orders join in M3 |
+| `PATCH /incidents/{id}` `{status?, resolution_note?}` | `incident:update` | `If-Match` required. `OPEN · INVESTIGATING · MITIGATING · RESOLVED`; resolving requires a note; resolved incidents are closed (409). Audited |
+| `POST /incidents/{id}/investigate` | `agent_run:execute` | *M3.* Queues an orchestrator run (respects budget) |
 
 ### 2.4 Production and quality
 

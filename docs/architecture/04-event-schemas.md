@@ -50,8 +50,8 @@ One message per **machine per tick**, carrying all of that machine's sensor read
 
 | Field | Rules |
 |---|---|
-| `seq` | Monotonic per machine, starting at 1 for each simulator run id; the **duplicate key** is `(machine_id, seq)` |
-| `ts` | Device time; must be within ±5 min of enqueue time, otherwise flagged `LATE`/`FUTURE` and excluded from windows |
+| `seq` | `floor(epoch_ms(ts) / interval_ms)`: monotonic per machine, and identical whenever the same period is regenerated or re-sent, so replays dedupe. The **duplicate key** is `(machine_id, seq)` |
+| `ts` | Device time (event time). Windows use it, never enqueue time. Readings for an already-closed window (5 s grace) are counted as late and dropped. *The ±5 min enqueue-skew check is planned, not yet enforced (M9).* |
 | `state` | `RUNNING · IDLE · STOPPED · FAULT · MAINTENANCE · OFFLINE` |
 | `quality` | `GOOD · UNCERTAIN · BAD` (OPC UA-style) |
 | Size | ~500–700 bytes JSON; gzip at batch level in gateway mode |
@@ -73,15 +73,26 @@ One message per **machine per tick**, carrying all of that machine's sensor read
 |---|---|---|
 | `adx-ingest` | ADX native Event Hubs data connection | Managed by ADX |
 | `stream-processor` | `stream-processor` replicas | Blob checkpoint store, every N=500 events or 10 s per partition |
-| `replay` | Ad-hoc replay / backfill tool | Started from a timestamp |
+| `ts-sink` | time-series sink (local `TimeSeriesStore`; ADX ingests natively in Azure) | Blob checkpoint store, per batch |
+| `replay` | Ad-hoc replay / backfill tool, streaming e2e test | Started from a timestamp |
 | `$Default` | Unused (reserved for debugging) | — |
+
+**Local emulator (M2):** 8 partitions; consumer groups `stream-processor`, `ts-sink`, `replay` (`deploy/local/eventhubs-config.json`). Checkpoints go to Azurite. The simulator sends with explicit partition ids, `machine_uuid mod partitions`, which gives the same per-machine affinity as a partition key while letting one batch per partition carry many machines. Both the emulator and one Standard throughput unit accept about 1,000 events/s; above that the sender is throttled with 10 s back-offs. Those stalls are long enough to look like machines going OFFLINE, so `fp-sim` paces itself (default 800 events/s, `--max-rate`).
 
 ### 2.2 Duplicate protection and replay
 
 * **Stream processor:** keeps a per-machine high-watermark of `seq` (in memory, restored from `machine_state.last_seq` on partition claim). It drops `seq <= last_seq`. Because partition key = machine, one consumer owns each machine at any moment.
 * **ADX:** raw ingestion is at-least-once; the `TelemetryDedup` materialized view deduplicates by `EventId` (doc 02 §8).
 * **Anomalies:** `dedup_key` unique constraint in PostgreSQL plus `idempotencykey` on the event.
+* **Transactional outbox:** anomaly rows and their `anomaly.detected` events are written in one transaction, and only for rows that were actually new (`INSERT … ON CONFLICT DO NOTHING RETURNING`). A crash between persisting and checkpointing therefore causes neither duplicate anomalies nor duplicate events. `machine_state` upserts only move forward (`WHERE last_seq <= EXCLUDED.last_seq`).
 * **Replay:** (a) reset the `replay` consumer group to a timestamp within retention; (b) `fp-replay capture --from … --to …` re-publishes Capture Parquet to a `telemetry-replay` hub; (c) the simulator re-generates any scenario exactly from `(seed, scenario, start_time)`.
+
+### 2.3 Event time and watermarks
+
+Each partition has its own event-time watermark (the max `ts` seen), and silence is judged only for machines on that partition. A lagging partition therefore never makes its machines look OFFLINE. While a partition is quiet:
+
+* **Live stream** (event time within 2 min of now): the watermark follows the wall clock, capped at now. This is what lets a gateway outage surface as OFFLINE after 30 s.
+* **Replay / backfill** (event time far from now): the watermark waits for events. Wall-clock time spent between batches says nothing about event time here. M2 testing caught this: an earlier version flagged the whole fleet OFFLINE every 2.8 min of a fast replay.
 
 ## 3. Service Bus topology
 
@@ -97,6 +108,18 @@ One message per **machine per tick**, carrying all of that machine's sensor read
 * **Dead-lettering:** after max deliveries, or for schema-invalid messages (explicit dead-letter with `reason`/`description`). A Functions DLQ trigger records `dead_letter_events`, raises an alert, and offers re-submit through an admin API endpoint (audited).
 * **Retries:** in-process retries for transient errors (exponential backoff with jitter, 3 attempts), then abandon so Service Bus re-delivers. Poison messages end up in the DLQ.
 * Sessions give **ordered, single-consumer processing per incident**. This prevents two agent runs racing on the same incident.
+
+**Zero-cost implementation (ADR-0007, M2):** a PostgreSQL-backed bus (`bus_messages`, `factorypulse.bus.postgres`) with the same semantics.
+
+| Service Bus feature | Local equivalent |
+|---|---|
+| Topic → subscriptions | `publish()` to a topic writes one row per subscribed queue |
+| Duplicate detection | `UNIQUE (queue, id)`, id = CloudEvent id |
+| Sessions | per-`message_key` FIFO: only the oldest pending message of a key can be claimed (`FOR UPDATE SKIP LOCKED`), so a backing-off head blocks its own key only |
+| Max delivery + DLQ | exponential back-off, then `DEAD`; poison messages (schema-invalid or `PoisonMessageError`) dead-letter at once |
+| Peek-lock + complete | the handler runs inside the claiming transaction, so its DB effects happen exactly once per message |
+
+M2 implements `anomalies` → `correlator`, `incidents` (no subscribers until M3) and `agent-tasks` (consumed by the agent worker in M3). A Service Bus adapter behind the same interface is deferred to M4, with the Terraform.
 
 ## 4. Control-plane event catalog
 
@@ -153,3 +176,11 @@ Example, `anomaly.detected.v1` (structured CloudEvent):
 | `silence` | message gap | no message for 30 s from a machine that should be `RUNNING` → HIGH (`OFFLINE`) |
 
 Detector precision and recall are measured against the simulator's ground truth in CI (small profile, fixed seeds). Thresholds that regress fail the build.
+
+**As implemented in M2** (`factorypulse.stream.processor`, defaults in `DetectorConfig`):
+
+* All detectors run on **10 s event-time tumbling windows** per machine. Each raises at most one anomaly per *episode* (onset → 3 clean windows). Anomaly ids are `uuid5(org, dedup_key)` with `dedup_key = machine:detector:sensor:episode_start:severity`, so the same input always yields the same ids.
+* `vibration_rms_zscore` is implemented as `zscore` against an **EWMA baseline** (α = 0.02) armed after a 5-minute warm-up, rather than a 1 h rolling window. It uses O(1) memory per machine and needs no history on restart.
+* `temp_rate_of_change` fires only while the window mean is above nominal, so heating back up from an idle stop is not overheating.
+* Thresholds come from each machine model's `operating_profile` envelopes; the stream processor loads them through the SECURITY DEFINER `worker_machine_registry()` and refreshes every 60 s.
+* The measured escalation funnel (readings → anomalies → incidents, doc 01 §4) is in `docs/validation/M2.md`.

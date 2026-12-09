@@ -1,0 +1,22 @@
+{
+  "UserConfig": {
+    "NamespaceConfig": [
+      {
+        "Type": "EventHub",
+        "Name": "emulatorNs1",
+        "Entities": [
+          {
+            "Name": "telemetry",
+            "PartitionCount": "8",
+            "ConsumerGroups": [
+              { "Name": "stream-processor" },
+              { "Name": "ts-sink" },
+              { "Name": "replay" }
+            ]
+          }
+        ]
+      }
+    ],
+    "LoggingConfig": { "Type": "File" }
+  }
+}

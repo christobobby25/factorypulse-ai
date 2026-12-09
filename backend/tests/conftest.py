@@ -30,6 +30,7 @@ OWNER_URL = os.environ.get(
     "FP_TEST_OWNER_URL", "postgresql+psycopg://fp_owner:fp_owner_dev@localhost:5432/factorypulse"
 )
 APP_LOGIN = ("fp_app_login", "fp_app_dev")
+WORKER_LOGIN = ("fp_worker_login", "fp_worker_dev")
 
 
 def _url_for(db: str, user: str | None = None, password: str | None = None) -> str:
@@ -62,6 +63,10 @@ def database() -> dict[str, Any]:
                 CREATE ROLE fp_app NOLOGIN NOBYPASSRLS; END IF;
               IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fp_app_login') THEN
                 CREATE ROLE fp_app_login LOGIN PASSWORD 'fp_app_dev' NOBYPASSRLS IN ROLE fp_app; END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fp_worker') THEN
+                CREATE ROLE fp_worker NOLOGIN NOBYPASSRLS IN ROLE fp_app; END IF;
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fp_worker_login') THEN
+                CREATE ROLE fp_worker_login LOGIN PASSWORD 'fp_worker_dev' NOBYPASSRLS IN ROLE fp_worker; END IF;
             END $$;
         """)
     owner_url = _url_for(TEST_DB)
@@ -69,7 +74,12 @@ def database() -> dict[str, Any]:
     cfg.set_main_option("script_location", str(BACKEND_DIR / "migrations"))
     cfg.cmd_opts = type("Opts", (), {"x": [f"url={owner_url}"]})()  # type: ignore[assignment]
     command.upgrade(cfg, "head")
-    return {"owner": owner_url, "app": _url_for(TEST_DB, *APP_LOGIN), "alembic_cfg": cfg}
+    return {
+        "owner": owner_url,
+        "app": _url_for(TEST_DB, *APP_LOGIN),
+        "worker": _url_for(TEST_DB, *WORKER_LOGIN),
+        "alembic_cfg": cfg,
+    }
 
 
 @pytest.fixture(scope="session")
@@ -89,6 +99,7 @@ def settings(database: dict[str, str], seeded: dict[str, Any]) -> Settings:
         environment=Environment.TEST,
         database_url=database["app"],
         database_owner_url=database["owner"],
+        worker_database_url=database["worker"],
         dev_auth_enabled=True,
         dev_state_dir=seeded["state_dir"],
         log_level="WARNING",

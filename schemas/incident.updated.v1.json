@@ -1,0 +1,81 @@
+{
+  "$defs": {
+    "Severity": {
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ],
+      "title": "Severity",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.factorypulse.dev/incident.updated.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.incident.updated.v1`. com.factorypulse.incident.opened.v1`` / ``.updated.v1",
+  "properties": {
+    "anomaly_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Anomaly Ids",
+      "type": "array"
+    },
+    "factory_id": {
+      "format": "uuid",
+      "title": "Factory Id",
+      "type": "string"
+    },
+    "incident_id": {
+      "format": "uuid",
+      "title": "Incident Id",
+      "type": "string"
+    },
+    "line_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Line Id"
+    },
+    "machine_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Machine Ids",
+      "type": "array"
+    },
+    "severity": {
+      "$ref": "#/$defs/Severity"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "incident_id",
+    "factory_id",
+    "line_id",
+    "severity",
+    "status",
+    "title",
+    "anomaly_ids",
+    "machine_ids"
+  ],
+  "title": "IncidentChanged",
+  "type": "object"
+}

@@ -1,0 +1,76 @@
+{
+  "$id": "https://schemas.factorypulse.dev/agent.task.requested.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.agent.task.requested.v1`. com.factorypulse.agent.task.requested.v1``: consumed by the agent worker (M3).",
+  "properties": {
+    "agent_key": {
+      "title": "Agent Key",
+      "type": "string"
+    },
+    "idempotency_key": {
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "incident_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Incident Id"
+    },
+    "initiating_user_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Initiating User Id"
+    },
+    "question": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Question"
+    },
+    "task_id": {
+      "format": "uuid",
+      "title": "Task Id",
+      "type": "string"
+    },
+    "trigger": {
+      "enum": [
+        "INCIDENT",
+        "USER",
+        "SCHEDULE"
+      ],
+      "title": "Trigger",
+      "type": "string"
+    }
+  },
+  "required": [
+    "task_id",
+    "incident_id",
+    "agent_key",
+    "trigger",
+    "idempotency_key"
+  ],
+  "title": "AgentTaskRequested",
+  "type": "object"
+}

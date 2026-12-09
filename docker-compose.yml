@@ -1,6 +1,17 @@
-# Local stack. Milestone 1: PostgreSQL + API. Later milestones add the Event Hubs / Service Bus emulators,
-# ADX emulator, workers and the web app.
+# Local stack: PostgreSQL, Event Hubs emulator (+ Azurite for its metadata and our checkpoints), API and
+# streaming workers. Azure Service Bus is replaced locally by the Postgres-backed EventBus (ADR-0007).
 name: factorypulse
+
+x-backend-env: &backend-env
+  FP_ENVIRONMENT: local
+  FP_DATABASE_URL: postgresql+psycopg://fp_app_login:fp_app_dev@postgres:5432/factorypulse
+  FP_DATABASE_OWNER_URL: postgresql+psycopg://fp_owner:fp_owner_dev@postgres:5432/factorypulse
+  FP_WORKER_DATABASE_URL: postgresql+psycopg://fp_worker_login:fp_worker_dev@postgres:5432/factorypulse
+  FP_DEV_STATE_DIR: /app/.dev
+  FP_EVENTHUB_CONNECTION_STRING: >-
+    Endpoint=sb://eventhubs;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
+  FP_CHECKPOINT_STORAGE_CONNECTION_STRING: >-
+    DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
 
 services:
   postgres:
@@ -19,14 +30,27 @@ services:
       timeout: 3s
       retries: 30
 
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    command: ["azurite", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0",
+              "--skipApiVersionCheck", "--loose"]
+    ports: ["10000:10000", "10001:10001", "10002:10002"]
+
+  eventhubs:
+    image: mcr.microsoft.com/azure-messaging/eventhubs-emulator:latest
+    environment:
+      BLOB_SERVER: azurite
+      METADATA_SERVER: azurite
+      ACCEPT_EULA: "Y"
+    volumes:
+      - ./deploy/local/eventhubs-config.json:/Eventhubs_Emulator/ConfigFiles/Config.json:ro
+    ports: ["5672:5672", "5300:5300"]
+    depends_on: [azurite]
+
   migrate:
     build: { context: ./backend }
     command: ["alembic", "upgrade", "head"]
-    environment: &api-env
-      FP_ENVIRONMENT: local
-      FP_DATABASE_URL: postgresql+psycopg://fp_app_login:fp_app_dev@postgres:5432/factorypulse
-      FP_DATABASE_OWNER_URL: postgresql+psycopg://fp_owner:fp_owner_dev@postgres:5432/factorypulse
-      FP_DEV_STATE_DIR: /app/.dev
+    environment: *backend-env
     volumes:
       - devstate:/app/.dev
     depends_on:
@@ -34,12 +58,54 @@ services:
 
   api:
     build: { context: ./backend }
-    environment: *api-env
+    environment: *backend-env
     ports: ["8000:8000"]
     volumes:
       - devstate:/app/.dev
     depends_on:
       migrate: { condition: service_completed_successfully }
+
+  # Streaming workers: one container each, as they run in Azure Container Apps. They retry until the
+  # Event Hubs emulator has finished starting (about 20 s after `up`).
+  stream-processor:
+    build: { context: ./backend }
+    command: ["fp-worker", "stream-processor"]
+    environment: *backend-env
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      eventhubs: { condition: service_started }
+
+  ts-sink:
+    build: { context: ./backend }
+    command: ["fp-worker", "ts-sink"]
+    environment: *backend-env
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      eventhubs: { condition: service_started }
+
+  correlator:
+    build: { context: ./backend }
+    command: ["fp-worker", "correlator"]
+    environment: *backend-env
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Healthy fleet telemetry in real time: `docker compose --profile sim up -d simulator`.
+  simulator:
+    profiles: [sim]
+    build: { context: ./backend }
+    command: ["fp-sim", "run", "--scenario", "healthy", "--duration", "86400"]
+    environment: *backend-env
+    restart: "no"
+    healthcheck: { disable: true }
+    depends_on:
+      eventhubs: { condition: service_started }
 
 volumes:
   pgdata:

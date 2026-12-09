@@ -16,6 +16,10 @@ dependencies = [
     "pyyaml>=6.0.3",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn[standard]>=0.54.0",
+    "azure-eventhub>=5.15.1",
+    "azure-eventhub-checkpointstoreblob-aio>=1.2.0",
+    "azure-storage-blob>=12.31.1",
+    "numpy>=2.5.5",
 ]
 
 [build-system]
@@ -34,6 +38,9 @@ dev = [
 
 [project.scripts]
 fp-seed = "factorypulse.seed.cli:main"
+fp-sim = "factorypulse.simulator.cli:main"
+fp-worker = "factorypulse.worker:main"
+fp-schemas = "factorypulse.events.schemas:main"
 
 [tool.ruff]
 line-length = 120
@@ -61,4 +68,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
-markers = ["db: requires a running PostgreSQL (see docker-compose.yml)"]
+markers = [
+    "db: requires a running PostgreSQL (see docker-compose.yml)",
+    "streaming: requires the Event Hubs emulator + Azurite (docker compose up -d azurite eventhubs)",
+]

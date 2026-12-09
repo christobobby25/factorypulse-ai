@@ -20,9 +20,17 @@ TENANT_TABLES = [
     "sensors",
     "equipment_relationships",
     "audit_events",
+    "machine_state",
+    "machine_anomalies",
+    "incidents",
+    "ts_readings",
+    "ts_minute",
 ]
 # Tables with organization_id that intentionally have no tenant RLS, with the reason.
-RLS_EXEMPT = {"user_identities": "no fp_app grants; reachable only via SECURITY DEFINER auth_resolve_identity()"}
+RLS_EXEMPT = {
+    "user_identities": "no fp_app grants; reachable only via SECURITY DEFINER auth_resolve_identity()",
+    "bus_messages": "worker-only queue: fp_app may only INSERT (outbox); consumers adopt each message's tenant",
+}
 
 
 def org_ids(owner_conn: psycopg.Connection[Any]) -> tuple[str, str]:
