@@ -1,0 +1,54 @@
+{
+  "$id": "https://schemas.factorypulse.dev/action.executed.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.action.executed.v1`. com.factorypulse.action.executed.v1",
+  "properties": {
+    "approval_request_id": {
+      "format": "uuid",
+      "title": "Approval Request Id",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "outcome": {
+      "enum": [
+        "EXECUTED",
+        "EXECUTION_FAILED"
+      ],
+      "title": "Outcome",
+      "type": "string"
+    },
+    "result_ref": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Result Ref"
+    }
+  },
+  "required": [
+    "approval_request_id",
+    "outcome",
+    "result_ref"
+  ],
+  "title": "ActionExecuted",
+  "type": "object"
+}

@@ -1,5 +1,6 @@
 # FactoryPulse AI: local developer commands (requires Docker and uv).
-.PHONY: help up down db migrate seed reseed api test test-unit lint typecheck check stack logs streaming workers sim smoke
+.PHONY: help up down db migrate seed reseed api test test-unit lint typecheck check stack logs streaming workers sim smoke \
+	agents demo web web-check e2e openapi
 
 BACKEND := cd backend &&
 
@@ -56,4 +57,24 @@ lint:            ## Ruff lint + format check
 typecheck:       ## mypy (strict)
 	$(BACKEND) uv run mypy
 
-check: lint typecheck test  ## Everything CI runs
+agents:          ## Run the agent worker and action executor locally (Ctrl-C to stop; playbook model by default)
+	$(BACKEND) (uv run fp-worker agent & uv run fp-worker executor & wait)
+
+demo:            ## Raise a fresh overheating incident on the demo line (KIND=overheating|abnormal_vibration|...)
+	$(BACKEND) uv run fp-demo incident --kind $(or $(KIND),overheating)
+
+web:             ## Run the web app with hot reload on http://localhost:5173 (proxies /api to :8000)
+	cd frontend && npm install --no-audit --no-fund && npm run dev
+
+web-check:       ## Web app: typecheck, unit tests, build, and check the generated API types are current
+	$(BACKEND) uv run fp-openapi --check
+	cd frontend && npm run typecheck && npm test && npm run build && npm run gen:api && git diff --exit-code src/api/schema.d.ts
+
+e2e:             ## Playwright end-to-end demo flow (needs the stack: docker compose up -d)
+	cd frontend && npx playwright install chromium && npm run e2e
+
+openapi:         ## Regenerate contracts/openapi.json and the web app's API types
+	$(BACKEND) uv run fp-openapi
+	cd frontend && npm run gen:api
+
+check: lint typecheck test web-check  ## Everything CI runs (except e2e)

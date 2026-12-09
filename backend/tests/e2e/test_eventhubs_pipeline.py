@@ -46,7 +46,11 @@ async def _reachable(settings: Settings) -> bool:
 
 @pytest.fixture
 def stream_settings(settings: Settings) -> Settings:
-    s = settings.model_copy(update={"checkpoint_container": f"e2e-{uuid.uuid4().hex[:16]}"})
+    # A hub of its own: seeded machine ids are the same in every database, so a dev stack listening on `telemetry`
+    # would otherwise ingest this test's events into the demo tenant (and raise OFFLINE when they stop).
+    s = settings.model_copy(
+        update={"checkpoint_container": f"e2e-{uuid.uuid4().hex[:16]}", "eventhub_name": "telemetry-e2e"}
+    )
     if not asyncio.run(_reachable(s)):
         if os.environ.get("FP_REQUIRE_STREAMING") == "1":
             pytest.fail("Event Hubs emulator not reachable")

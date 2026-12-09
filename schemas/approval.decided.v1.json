@@ -1,0 +1,38 @@
+{
+  "$id": "https://schemas.factorypulse.dev/approval.decided.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.approval.decided.v1`. com.factorypulse.approval.decided.v1",
+  "properties": {
+    "approval_request_id": {
+      "format": "uuid",
+      "title": "Approval Request Id",
+      "type": "string"
+    },
+    "decided_by_user_id": {
+      "format": "uuid",
+      "title": "Decided By User Id",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "APPROVE",
+        "REJECT"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "status_after": {
+      "title": "Status After",
+      "type": "string"
+    }
+  },
+  "required": [
+    "approval_request_id",
+    "decision",
+    "decided_by_user_id",
+    "status_after"
+  ],
+  "title": "ApprovalDecided",
+  "type": "object"
+}

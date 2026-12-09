@@ -36,7 +36,10 @@ log = logging.getLogger(__name__)
 # Topic → subscription queues. Queues not listed here are addressed directly.
 TOPICS: dict[str, tuple[str, ...]] = {
     "anomalies": ("correlator",),
-    "incidents": (),  # subscribers arrive in M3 (agent feedback, live UI)
+    "incidents": (),  # the live UI reads the database (SSE); agent feedback subscribes in M5
+    "approval-events": (),  # notifications and agent feedback subscribe in M5
+    "agent-events": (),
+    "action-events": (),
 }
 QUEUES = {"correlator", "agent-tasks", "action-execution"}
 
@@ -78,6 +81,7 @@ async def publish(
 
 
 Handler = Callable[[AsyncSession, CloudEvent], Awaitable[None]]
+DeadLetterHook = Callable[[AsyncSession, CloudEvent, str], Awaitable[None]]
 
 _CLAIM = text("""
     SELECT seq, envelope, attempts, max_attempts FROM bus_messages m
@@ -108,6 +112,7 @@ class PgConsumer:
         base_backoff_s: float = 1.0,
         max_backoff_s: float = 60.0,
         idle_sleep_s: float = 0.2,
+        on_dead: DeadLetterHook | None = None,
     ) -> None:
         self.sessionmaker = sessionmaker
         self.queue = queue
@@ -115,6 +120,7 @@ class PgConsumer:
         self.base_backoff_s = base_backoff_s
         self.max_backoff_s = max_backoff_s
         self.idle_sleep_s = idle_sleep_s
+        self.on_dead = on_dead
         self.stats = ConsumerStats()
 
     async def process_one(self) -> bool:
@@ -126,6 +132,7 @@ class PgConsumer:
             seq, envelope, attempts, max_attempts = row
             error: str | None = None
             poison = False
+            event: CloudEvent | None = None
             try:
                 event = CloudEvent.model_validate(envelope)
                 async with session.begin_nested():  # handler effects roll back alone on failure
@@ -155,6 +162,15 @@ class PgConsumer:
                 )
                 self.stats.dead_lettered += 1
                 log.error("message dead-lettered", extra={"queue": self.queue, "seq": seq, "error": error})
+                if self.on_dead is not None and event is not None:
+                    # Lets the owner of the message record the failure (e.g. approval → EXECUTION_FAILED).
+                    try:
+                        async with session.begin_nested():
+                            await set_tenant_context(session, org_id=event.orgid, actor_type="SYSTEM")
+                            await self.on_dead(session, event, error)
+                    except Exception:
+                        log.exception("dead-letter hook failed", extra={"queue": self.queue, "seq": seq})
+                    await set_tenant_context(session, org_id=None)
             else:
                 delay = min(self.max_backoff_s, self.base_backoff_s * 2**attempts)
                 await session.execute(

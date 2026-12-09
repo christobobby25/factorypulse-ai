@@ -1,6 +1,6 @@
 # 01 — System Architecture
 
-Status: **Draft for review (Milestone 0)** · Last updated: 2026-12-08
+Status: **Approved (M0); implemented through M3** · Last updated: 2026-12-09
 
 ## 1. Purpose and scope
 
@@ -210,9 +210,11 @@ Every service that changes PostgreSQL and also publishes an event uses the **tra
 | Service Bus | Postgres-backed `EventBus` adapter (`bus_messages`; doc 04 §3) | The official emulator needs an x86 SQL container, which is slow on Apple Silicon; a Service Bus adapter comes with M4 |
 | Azure Data Explorer | `TimeSeriesStore` Postgres adapter (`ts_readings` + per-minute rollup `ts_minute`) | **Kustainer** (the ADX emulator) is x86-64 only and crashes under emulation on Apple Silicon (M2 finding). The ADX adapter and its KQL tests come in M4 and run against Kustainer on x86 CI runners. |
 | IoT Hub | No emulator; simulator `--transport eventhubs` | IoT Hub transport tested in the Azure dev env |
-| Azure OpenAI | GitHub Models (free) or Ollama via the `ChatModel` adapter; deterministic **scripted model** for tests | Unit/integration tests never call a live model; evals do |
+| Azure OpenAI | **Playbook model** by default (deterministic, offline, no tokens billed); GitHub Models (free) or Ollama via the `ChatModel` adapter; **scripted model** for tests | Unit/integration/E2E tests never call a live model; evals (M5) do |
 | Entra ID | Local dev OIDC issuer (signed JWTs, same claims) | Refuses to start when `ENVIRONMENT=production` |
 | Key Vault | `.env` (git-ignored) | Code reads settings through one `Settings` class |
+
+`docker compose up -d` runs the whole slice locally: `postgres`, `migrate`, `api`, `stream-processor`, `ts-sink`, `correlator`, `agent-worker`, `executor` and `web` (nginx serving the production build on http://localhost:8080 and proxying `/api`, SSE unbuffered), plus the Event Hubs emulator and Azurite. `make web` runs the Vite dev server with hot reload instead. `make demo` (`fp-demo incident`) raises a fresh overheating incident on the demo line in about 2 s, so the full flow can be shown without waiting for real-time telemetry.
 
 ## 9. Quality attributes and how they are addressed
 

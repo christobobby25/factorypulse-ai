@@ -178,6 +178,11 @@ def _page[T](rows: list[T], limit: int, key: Any) -> Page[T]:
     return Page(rows, None)
 
 
+# Public names for other read models (approvals, agent runs, work orders).
+newest_first = _newest_first
+keyset_page = _page
+
+
 async def _ancestor_path(ctx: Ctx, kind: str, ident: uuid.UUID | None) -> str | None:
     return None if ident is None else str((await load_asset(ctx, KINDS[kind], ident)).scope_path)
 

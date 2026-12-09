@@ -214,3 +214,11 @@ DEMO_ROLES: list[tuple[str, str, str]] = [
     ("executive", "org", "Executive"),
     ("auditor", "org", "Auditor"),
 ]
+
+
+# (name, skills, shift) — one crew per factory
+TECHNICIANS: list[tuple[str, list[str], str]] = [
+    ("Technician A", ["mechanical", "hydraulics"], "DAY"),
+    ("Technician B", ["electrical", "controls"], "DAY"),
+    ("Technician C", ["mechanical", "thermal"], "SWING"),
+]

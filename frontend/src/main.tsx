@@ -1,0 +1,71 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ApiError } from "./api/client";
+import { SessionProvider, useSession } from "./auth";
+import { Layout } from "./components/Layout";
+import { Loading } from "./components/ui";
+import { LiveProvider } from "./live";
+import { AgentRunList, AgentRunView } from "./pages/AgentRuns";
+import { ApprovalList, ApprovalView } from "./pages/Approvals";
+import { IncidentList, IncidentView } from "./pages/Incidents";
+import { Login } from "./pages/Login";
+import { Monitoring } from "./pages/Monitoring";
+import { WorkOrderList, WorkOrderView } from "./pages/WorkOrders";
+import "./styles.css";
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 10_000,
+      // 4xx answers are final (and a 404 may mean "outside your scope"); retry only transient failures.
+      retry: (count, err) => !(err instanceof ApiError && err.problem.status < 500) && count < 2,
+    },
+  },
+});
+
+function Authed({ children }: { children: ReactNode }) {
+  const { token, me, loading } = useSession();
+  if (!token) return <Navigate to="/login" replace />;
+  if (loading || !me) return <Loading label="Signing in…" />;
+  return <LiveProvider token={token}>{children}</LiveProvider>;
+}
+
+function Home() {
+  const { can } = useSession();
+  return <Navigate to={can("telemetry:read") ? "/monitoring" : can("approval_request:read") ? "/approvals" : "/incidents"} replace />;
+}
+
+function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route element={<Authed><Layout /></Authed>}>
+        <Route index element={<Home />} />
+        <Route path="monitoring" element={<Monitoring />} />
+        <Route path="incidents" element={<IncidentList />} />
+        <Route path="incidents/:id" element={<IncidentView />} />
+        <Route path="agent-runs" element={<AgentRunList />} />
+        <Route path="agent-runs/:id" element={<AgentRunView />} />
+        <Route path="approvals" element={<ApprovalList />} />
+        <Route path="approvals/:id" element={<ApprovalView />} />
+        <Route path="work-orders" element={<WorkOrderList />} />
+        <Route path="work-orders/:id" element={<WorkOrderView />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <SessionProvider>
+          <App />
+        </SessionProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
+  </StrictMode>,
+);

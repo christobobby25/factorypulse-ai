@@ -27,6 +27,7 @@ from factorypulse.db.models import (
     ProductionLine,
     RoleAssignment,
     Sensor,
+    Technician,
     User,
 )
 from factorypulse.seed.catalog import (
@@ -36,6 +37,7 @@ from factorypulse.seed.catalog import (
     MACHINE_MODELS,
     ORGS,
     SENSOR_SPECS,
+    TECHNICIANS,
 )
 
 NAMESPACE = uuid.UUID("6f6b1c1e-3d4a-5b8e-9c2f-0a1b2c3d4e5f")
@@ -109,6 +111,7 @@ def seed_database(conn: Connection, profile: Profile, seed: int = 42) -> SeedRes
             "relationships",
             "users",
             "role_assignments",
+            "technicians",
         ),
         0,
     )
@@ -366,12 +369,40 @@ def seed_database(conn: Connection, profile: Profile, seed: int = 42) -> SeedRes
         counts["users"] += len(users)
         counts["role_assignments"] += len(assignments)
 
+        # ---- technicians: a small crew per factory; the demo technician user is the first of factory 0
+        tech_user = next(u["id"] for u in users if str(u["email"]).startswith("maintenance.technician@"))
+        technicians = []
+        for f, factory in enumerate(factories):
+            for t, (tname, skills, shift) in enumerate(TECHNICIANS):
+                linked = f == 0 and t == 0
+                technicians.append(
+                    {
+                        "id": ids(spec["slug"], "technician", f, t),
+                        "organization_id": org_id,
+                        "user_id": tech_user if linked else None,
+                        "factory_id": factory["id"],
+                        "name": "Maintenance Technician" if linked else f"{tname} ({factory['code']})",
+                        "skills": skills,
+                        "shift": shift,
+                        "scope_path": factory["scope_path"],
+                    }
+                )
+        _insert(conn, Technician, technicians)
+        counts["technicians"] += len(technicians)
+
     counts["users"] += 1  # platform admin
     result.counts = counts
     return result
 
 
 RESET_TABLES = (
+    # Tables with no foreign key to organizations, which TRUNCATE ... CASCADE would not reach. Ids are
+    # deterministic (machines, messages, readings by seq), so stale rows would swallow re-generated data.
+    "bus_messages",
+    "processed_messages",
+    "ts_readings",
+    "ts_minute",
+    "api_idempotency",
     "audit_events",
     "equipment_relationships",
     "sensors",

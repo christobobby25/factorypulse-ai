@@ -42,6 +42,10 @@ class ConflictError(ProblemError):
     status, slug, title = 409, "conflict", "Conflict"
 
 
+class SeparationOfDutiesError(ConflictError):
+    slug, title = "separation-of-duties", "Separation of duties violation"
+
+
 class PreconditionFailedError(ProblemError):
     status, slug, title = 412, "precondition-failed", "Resource version mismatch"
 

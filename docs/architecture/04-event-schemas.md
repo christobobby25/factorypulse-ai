@@ -1,6 +1,6 @@
 # 04 — Event Schemas and Messaging
 
-Status: **Draft for review (Milestone 0)**
+Status: **Approved (M0)**; implemented through M3 (Postgres-backed bus, §3)
 
 ## 1. Envelope
 
@@ -119,7 +119,17 @@ Each partition has its own event-time watermark (the max `ts` seen), and silence
 | Max delivery + DLQ | exponential back-off, then `DEAD`; poison messages (schema-invalid or `PoisonMessageError`) dead-letter at once |
 | Peek-lock + complete | the handler runs inside the claiming transaction, so its DB effects happen exactly once per message |
 
-M2 implements `anomalies` → `correlator`, `incidents` (no subscribers until M3) and `agent-tasks` (consumed by the agent worker in M3). A Service Bus adapter behind the same interface is deferred to M4, with the Terraform.
+M2 implemented `anomalies` → `correlator`, `incidents` and `agent-tasks`. M3 adds the rest of the vertical slice:
+
+| Entity | Kind | Publishers → consumers (M3) |
+|---|---|---|
+| `agent-tasks` | queue | correlator (HIGH/CRITICAL incidents, one per 15-min bucket), api (`POST /agent-runs`, `/incidents/{id}/investigate`) → agent-worker |
+| `action-execution` | queue | api (outbox, in the same transaction as the APPROVED decision) → action-executor. Key = `approval_request_id`; after max deliveries the dead-letter hook marks the request `EXECUTION_FAILED` |
+| `approval-events` | topic | api, executor, `fp-demo` → *no subscribers yet* (notifications and agent feedback: M5) |
+| `agent-events` | topic | agent-worker (`agent.run.completed.v1`) → *no subscribers yet* |
+| `action-events` | topic | action-executor (`action.executed.v1`) → *no subscribers yet* |
+
+The web app's live updates do not use the bus: `GET /api/v1/stream` (SSE) polls the scoped tables (doc 05 §1), so every row a user sees has passed RLS and scope checks. A Service Bus adapter behind the same interface is deferred to M4, with the Terraform.
 
 ## 4. Control-plane event catalog
 

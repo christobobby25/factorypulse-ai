@@ -9,14 +9,31 @@
             "Name": "telemetry",
             "PartitionCount": "8",
             "ConsumerGroups": [
-              { "Name": "stream-processor" },
-              { "Name": "ts-sink" },
-              { "Name": "replay" }
+              {
+                "Name": "stream-processor"
+              },
+              {
+                "Name": "ts-sink"
+              },
+              {
+                "Name": "replay"
+              }
+            ]
+          },
+          {
+            "Name": "telemetry-e2e",
+            "PartitionCount": "2",
+            "ConsumerGroups": [
+              {
+                "Name": "replay"
+              }
             ]
           }
         ]
       }
     ],
-    "LoggingConfig": { "Type": "File" }
+    "LoggingConfig": {
+      "Type": "File"
+    }
   }
 }

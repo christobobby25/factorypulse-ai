@@ -56,12 +56,17 @@ class Principal:
     is_platform_admin: bool = False
     assignments: tuple[Assignment, ...] = ()
     display_name: str = ""
+    # Explicit (permission, scope_path, role_key | None) grants, used for agent principals, whose effective
+    # permissions are computed per run (doc 03 §4). role_key carries field restrictions over from the user.
+    direct_grants: tuple[tuple[str, str, str | None], ...] = ()
     catalog: Catalog = field(default_factory=get_catalog, compare=False, repr=False)
 
     @cached_property
-    def _grants(self) -> dict[str, list[tuple[str, str]]]:
+    def _grants(self) -> dict[str, list[tuple[str, str | None]]]:
         """permission key -> [(scope_path, role_key)]"""
-        out: dict[str, list[tuple[str, str]]] = {}
+        out: dict[str, list[tuple[str, str | None]]] = {}
+        for perm, scope, role_key in self.direct_grants:
+            out.setdefault(perm, []).append((scope, role_key))
         effective = list(self.assignments)
         if self.is_platform_admin:
             effective.append(Assignment("platform_admin", ROOT))
@@ -76,6 +81,10 @@ class Principal:
     @property
     def permission_keys(self) -> list[str]:
         return sorted(self._grants)
+
+    def grants(self) -> list[tuple[str, str, str | None]]:
+        """All (permission, scope_path, role_key) grants: the input for computing an agent's effective set."""
+        return [(perm, scope, role) for perm, entries in self._grants.items() for scope, role in entries]
 
     @property
     def role_keys(self) -> set[str]:
@@ -94,6 +103,11 @@ class Principal:
             covers(scope, target_path) or covers(target_path, scope) for scope, _ in self._grants.get(permission, ())
         )
 
+    def roles_granting(self, permission: str, target_path: str) -> set[str | None]:
+        """Role keys through which ``permission`` covers ``target_path`` (``None`` = a direct grant). Used for
+        attribute conditions that depend on *why* access is granted (e.g. technicians: assigned work only)."""
+        return {role for scope, role in self._grants.get(permission, ()) if covers(scope, target_path)}
+
     def has_anywhere(self, permission: str) -> bool:
         return permission in self._grants
 
@@ -110,6 +124,8 @@ class Principal:
         for scope, role_key in self._grants.get(permission, ()):
             if not covers(scope, target_path):
                 continue
+            if role_key is None:
+                return None
             restriction = self.catalog.roles[role_key].field_restrictions.get(permission)
             if restriction is None:
                 return None

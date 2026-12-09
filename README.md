@@ -2,7 +2,7 @@
 
 A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
 
-> **Status: Milestone 2 (telemetry and streaming) complete** ([M2 validation](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+> **Status: Milestone 3 (first demo: agent → approval → execution → UI) complete** ([M3 validation](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
 
 ## Design package
 
@@ -33,14 +33,27 @@ Simulator ─► IoT Hub ─► Event Hubs ─┬─► ADX (time series) ◄─
                          └── approvals (human) ─► action-executor
 ```
 
+## First demo (M3)
+
+Overheating → incident → AI agent investigates and proposes a work order → a Maintenance Manager approves → the work order exists → every step is in the tamper-evident audit trail. No LLM account needed: the agent runs on the offline **playbook** model by default (set `FP_LLM_PROVIDER=github` or `ollama` in `.env` to use a real model).
+
+```bash
+docker compose up -d --build   # Postgres, API, streaming workers, agent worker, action executor, web app on :8080
+make seed                      # first run only: two demo tenants
+make demo                      # raise a fresh overheating incident on the demo line (about 2 s)
+```
+
+Open <http://localhost:8080>, sign in as **Maintenance Manager (Acme Precision Manufacturing)** and open **Approvals**: the agent's proposal is waiting, with its findings, the evidence it cites and its full tool trace. Approve it and follow the link to the new work order. `make e2e` runs the same flow as a Playwright test.
+
 ## Quick start
 
-Requirements: Docker, [uv](https://docs.astral.sh/uv/), make.
+Requirements: Docker, [uv](https://docs.astral.sh/uv/), make; Node.js 22+ for the web app.
 
 ```bash
 make up          # start Postgres, apply migrations, seed demo tenants, run the API on :8000
-make test        # 262 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix), streaming e2e
-make check       # lint + strict type check + tests (what CI runs)
+make test        # 327 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix, SoD, agents), streaming e2e
+make web         # web app with hot reload on :5173 (proxies the API on :8000)
+make check       # lint + strict type check + tests + web checks (what CI runs, except e2e)
 make help        # all commands
 ```
 
@@ -78,7 +91,10 @@ Detection on synthetic ground truth: 150/150 injected faults found with 0 false 
 ## Repository layout
 
 ```
-backend/            FastAPI service, domain logic, authorization, streaming workers, simulator, migrations, tests
+backend/            FastAPI service, domain logic, authorization, streaming workers, agents, action executor,
+                    simulator, migrations, tests
+frontend/           React web app (Vite, TypeScript, TanStack Query) and Playwright end-to-end tests
+contracts/          REST contract: OpenAPI 3.1 (generated: `fp-openapi`; the web app's types come from it)
 deploy/local/       Local-only bootstrap: Postgres roles, Event Hubs emulator config, simulator scenarios
 schemas/            Event contracts as JSON Schema (generated: `fp-schemas export`)
 docs/architecture/  Design package (01–08)

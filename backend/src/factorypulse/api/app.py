@@ -10,7 +10,17 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
-from factorypulse.api.routers import assets, dev_auth, identity, operations, system
+from factorypulse.api.routers import (
+    agents,
+    approvals,
+    assets,
+    dev_auth,
+    identity,
+    maintenance,
+    operations,
+    stream,
+    system,
+)
 from factorypulse.auth.dev_issuer import DevIssuer
 from factorypulse.auth.tokens import TokenValidator
 from factorypulse.core.config import Settings, get_settings
@@ -98,6 +108,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(identity.router, prefix=API_PREFIX)
     app.include_router(assets.router, prefix=API_PREFIX)
     app.include_router(operations.router, prefix=API_PREFIX)
+    app.include_router(agents.router, prefix=API_PREFIX)
+    app.include_router(approvals.router, prefix=API_PREFIX)
+    app.include_router(maintenance.router, prefix=API_PREFIX)
+    app.include_router(stream.router, prefix=API_PREFIX)
     if dev_issuer is not None:
         app.include_router(dev_auth.router, prefix=API_PREFIX)
 

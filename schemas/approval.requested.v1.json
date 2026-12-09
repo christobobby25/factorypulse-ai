@@ -1,0 +1,63 @@
+{
+  "$defs": {
+    "Severity": {
+      "enum": [
+        "LOW",
+        "MEDIUM",
+        "HIGH",
+        "CRITICAL"
+      ],
+      "title": "Severity",
+      "type": "string"
+    }
+  },
+  "$id": "https://schemas.factorypulse.dev/approval.requested.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.approval.requested.v1`. com.factorypulse.approval.requested.v1",
+  "properties": {
+    "action_type": {
+      "title": "Action Type",
+      "type": "string"
+    },
+    "approval_request_id": {
+      "format": "uuid",
+      "title": "Approval Request Id",
+      "type": "string"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "title": "Expires At",
+      "type": "string"
+    },
+    "proposed_by_agent_run_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Proposed By Agent Run Id"
+    },
+    "risk_level": {
+      "$ref": "#/$defs/Severity"
+    },
+    "scope_path": {
+      "title": "Scope Path",
+      "type": "string"
+    }
+  },
+  "required": [
+    "approval_request_id",
+    "action_type",
+    "risk_level",
+    "scope_path",
+    "expires_at",
+    "proposed_by_agent_run_id"
+  ],
+  "title": "ApprovalRequested",
+  "type": "object"
+}

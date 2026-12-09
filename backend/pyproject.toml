@@ -20,6 +20,8 @@ dependencies = [
     "azure-eventhub-checkpointstoreblob-aio>=1.2.0",
     "azure-storage-blob>=12.31.1",
     "numpy>=2.5.5",
+    "langgraph>=1.3.0",
+    "httpx>=0.29.0",
 ]
 
 [build-system]
@@ -41,6 +43,8 @@ fp-seed = "factorypulse.seed.cli:main"
 fp-sim = "factorypulse.simulator.cli:main"
 fp-worker = "factorypulse.worker:main"
 fp-schemas = "factorypulse.events.schemas:main"
+fp-demo = "factorypulse.demo:main"
+fp-openapi = "factorypulse.api.openapi_export:main"
 
 [tool.ruff]
 line-length = 120
@@ -53,7 +57,7 @@ ignore = ["S101", "B008", "RUF012"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S608", "PT018"]
-"migrations/**" = ["E501"]
+"migrations/**" = ["E501", "S608"]
 
 [tool.mypy]
 python_version = "3.12"

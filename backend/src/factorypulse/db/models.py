@@ -292,3 +292,170 @@ class Incident(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_by: Mapped[uuid.UUID | None]
     version: Mapped[int] = mapped_column(Integer)
+
+
+# ---------------------------------------------------------------- agents, approvals, maintenance (M3)
+
+
+class AgentDefinition(Base):
+    __tablename__ = "agent_definitions"
+    id: Mapped[uuid.UUID] = _pk()
+    agent_key: Mapped[str] = mapped_column(String(40))
+    version: Mapped[str] = mapped_column(String(20))
+    model_deployment: Mapped[str] = mapped_column(String(120))
+    prompt_sha256: Mapped[str] = mapped_column(String(64))
+    tool_keys: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    limits: Mapped[dict[str, Any]]
+    active: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AgentPrincipal(Base):
+    __tablename__ = "agent_principals"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    agent_key: Mapped[str] = mapped_column(String(40))
+    display_name: Mapped[str] = mapped_column(String(200))
+    allowed_permissions: Mapped[list[str]] = mapped_column(ARRAY(Text))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AgentRun(Base):
+    __tablename__ = "agent_runs"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    agent_definition_id: Mapped[uuid.UUID]
+    agent_key: Mapped[str] = mapped_column(String(40))
+    parent_run_id: Mapped[uuid.UUID | None]
+    incident_id: Mapped[uuid.UUID | None]
+    trigger: Mapped[str] = mapped_column(String(10))
+    initiated_by_user_id: Mapped[uuid.UUID | None]
+    agent_principal_id: Mapped[uuid.UUID | None]
+    status: Mapped[str] = mapped_column(String(16), default="QUEUED")
+    idempotency_key: Mapped[str] = mapped_column(String(200))
+    input: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    output: Mapped[dict[str, Any] | None]
+    error: Mapped[str | None] = mapped_column(Text)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    cost_usd: Mapped[float] = mapped_column(Numeric(12, 6, asdecimal=False), default=0)
+    step_count: Mapped[int] = mapped_column(Integer, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trace_id: Mapped[str | None] = mapped_column(String(32))
+    scope_path: Mapped[str] = mapped_column(Ltree())
+    queued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class AgentStep(Base):
+    __tablename__ = "agent_steps"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    agent_run_id: Mapped[uuid.UUID]
+    attempt: Mapped[int] = mapped_column(Integer)
+    seq: Mapped[int] = mapped_column(Integer)
+    kind: Mapped[str] = mapped_column(String(12))
+    tool_key: Mapped[str | None] = mapped_column(String(60))
+    tool_call_id: Mapped[str | None] = mapped_column(String(80))
+    arguments: Mapped[dict[str, Any] | None]
+    result_summary: Mapped[dict[str, Any] | None]
+    authz_decision: Mapped[str | None] = mapped_column(String(5))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    error: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(120))
+    prompt_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ApprovalRequest(Base):
+    __tablename__ = "approval_requests"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    action_type: Mapped[str] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(300))
+    scope_path: Mapped[str] = mapped_column(Ltree())
+    machine_id: Mapped[uuid.UUID | None]
+    incident_id: Mapped[uuid.UUID | None]
+    payload: Mapped[dict[str, Any]]
+    status: Mapped[str] = mapped_column(String(18), default="PENDING")
+    risk_level: Mapped[str] = mapped_column(String(10))
+    required_approvals: Mapped[int] = mapped_column(Integer, default=1)
+    requested_by_user_id: Mapped[uuid.UUID | None]
+    proposed_by_agent_run_id: Mapped[uuid.UUID | None]
+    initiating_user_id: Mapped[uuid.UUID | None]
+    justification: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    idempotency_key: Mapped[str | None] = mapped_column(String(300))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    execution_result: Mapped[dict[str, Any] | None]
+    execution_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class ApprovalDecision(Base):
+    __tablename__ = "approval_decisions"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    approval_request_id: Mapped[uuid.UUID]
+    decided_by_user_id: Mapped[uuid.UUID]
+    decision: Mapped[str] = mapped_column(String(8))
+    comment: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Technician(TimestampedMixin, Base):
+    __tablename__ = "technicians"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    user_id: Mapped[uuid.UUID | None]
+    factory_id: Mapped[uuid.UUID]
+    name: Mapped[str] = mapped_column(String(200))
+    skills: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    shift: Mapped[str] = mapped_column(String(10), default="DAY")
+    available: Mapped[bool] = mapped_column(Boolean, default=True)
+    scope_path: Mapped[str] = mapped_column(Ltree())
+
+
+class WorkOrder(TimestampedMixin, Base):
+    __tablename__ = "maintenance_work_orders"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    wo_number: Mapped[str] = mapped_column(String(20))
+    machine_id: Mapped[uuid.UUID]
+    incident_id: Mapped[uuid.UUID | None]
+    approval_request_id: Mapped[uuid.UUID | None]
+    assigned_technician_id: Mapped[uuid.UUID | None]
+    type: Mapped[str] = mapped_column(String(12))
+    priority: Mapped[str] = mapped_column(String(2))
+    status: Mapped[str] = mapped_column(String(12))
+    title: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(Text)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolution_notes: Mapped[str | None] = mapped_column(Text)
+    labor_hours: Mapped[float | None] = mapped_column(Numeric(6, 2, asdecimal=False))
+    scope_path: Mapped[str] = mapped_column(Ltree())
+
+
+class MachineShutdown(Base):
+    __tablename__ = "machine_shutdowns"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    machine_id: Mapped[uuid.UUID]
+    incident_id: Mapped[uuid.UUID | None]
+    approval_request_id: Mapped[uuid.UUID]
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(10), default="ORDERED")
+    ordered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    scope_path: Mapped[str] = mapped_column(Ltree())

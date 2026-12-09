@@ -1,6 +1,6 @@
 # 06 — Agent System Design
 
-Status: **Draft for review (Milestone 0)**
+Status: **Approved (M0)**. What M3 built, and where it differs, is in §9.
 
 ## 1. Topology
 
@@ -113,7 +113,7 @@ Grading: exact-match checks wherever possible (routing, tool calls, action type 
 
 ## 8. Models
 
-Model deployments are configuration (`agent_definitions.model_deployment`), never hard-coded. The `ChatModel` adapter supports three providers. **GitHub Models** (free, rate-limited, OpenAI-compatible) is the default under the zero-cost plan; **Azure OpenAI / Foundry** is the reference deployment; **Ollama** works fully offline. Model classes:
+Model deployments are configuration (`agent_definitions.model_deployment`), never hard-coded. The `ChatModel` adapter (`FP_LLM_PROVIDER`) supports **playbook** (the default since M3: a deterministic, rule-based model that drives the same graph, tools and validators with no LLM and no cost), **GitHub Models** (free, rate-limited, OpenAI-compatible), **Ollama** (fully offline), **OpenAI**, and **Azure OpenAI / Foundry** (the reference deployment). Model classes:
 
 | Use | Deployment class | Why |
 |---|---|---|
@@ -123,3 +123,21 @@ Model deployments are configuration (`agent_definitions.model_deployment`), neve
 | Embeddings | Embedding deployment | RAG |
 
 Token and cost accounting: usage from each model response is written to `agent_steps` and aggregated to `agent_runs`. Cost is computed from a versioned price table in config and exported as OpenTelemetry metrics (`fp.agent.tokens`, `fp.agent.cost_usd`, by org, agent, version and model).
+
+## 9. Implementation status (M3)
+
+M3 ships one specialist end to end. Everything in §3–5 applies to it; the multi-agent topology of §1 arrives in M5.
+
+| Topic | M3 implementation | Deviation from §1–8 (and when it closes) |
+|---|---|---|
+| Agents | **Predictive Maintenance** `maintenance` v1.0.0 (`agents/definitions.py`, prompt `agents/prompts/maintenance/1.0.0.md`); definitions are synced to `agent_definitions` at worker start and a changed prompt without a version bump fails (`DefinitionDriftError`) | `agent_key = orchestrator` routes straight to `maintenance` (a routing shim). The orchestrator and the other three specialists: **M5** |
+| Graph | LangGraph `StateGraph`: model → tools → model … → finalize; one repair round when findings fail validation; `max_steps` 10, `timeout_s` 90 | |
+| Tools | `get_incident`, `get_machine_status`, `get_machine_anomalies`, `get_machine_history`, `get_maintenance_history` (read) and `create_maintenance_request`, `propose_machine_shutdown` (both create **PENDING** approval requests only). Every call: authorize → validate → execute in its own tenant transaction → sanitize (`untrusted_text`) → `agent_steps` row. A denial or out-of-scope id is returned to the model as an error and recorded as `DENY` | |
+| Effective permissions | Incident runs: the agent principal's allowed permissions at the incident's factory. User runs: the intersection with the initiating user's grants; for maintenance technicians, data analysts and executives the run is read-only (matrix note 12) | |
+| Evidence | Every tool result gets a reference `T{seq}`; findings and proposals must cite references from the same run (`check_evidence`), and the UI links each one to its trace step | |
+| Reliability | Runs are claimed with a lease (`agent_claim_run`, `SECURITY DEFINER`); the recorder renews it and checks `cancel_requested` between steps. A crashed worker's run is reclaimed and **restarted** as attempt N+1 | Resuming from a LangGraph Postgres checkpointer is deferred to **M5**; maintenance runs are short and their side effects (approval requests) are idempotent, so a restart is safe |
+| Budgets | Per-org `runs_per_hour` and `tokens_per_day` (org settings `agent_budgets`), checked before each model call → `BUDGET_EXCEEDED` | |
+| Prompt injection | Capability containment, data/instruction separation, action validators and output checks (§5 controls 1, 2, 4, 5), each with tests | Prompt Shields (control 3) and the eval suite (control 6): **M5** |
+| Live view | The shared SSE stream (`agent_runs` topic) refreshes run pages | A per-run event stream (`/agent-runs/{id}/events`) was not needed |
+| Cost | Usage per model call → `agent_steps` → `agent_runs`; `cost_usd` from `agents/pricing.py`; free providers (playbook, GitHub Models, Ollama) cost 0 | OpenTelemetry metrics: **M4** |
+

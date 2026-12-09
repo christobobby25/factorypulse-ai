@@ -1,0 +1,59 @@
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, errorMessage } from "../api/client";
+import type { DemoUser } from "../api/types";
+import { useSession } from "../auth";
+import { ErrorBox, Loading } from "../components/ui";
+
+/** Local development sign-in: pick a seeded demo identity. In Azure this page is replaced by Entra ID sign-in. */
+export function Login() {
+  const { login } = useSession();
+  const navigate = useNavigate();
+  const [error, setError] = useState<string | null>(null);
+  const users = useQuery({ queryKey: ["demo-users"], queryFn: () => api<DemoUser[]>("/dev-auth/users") });
+  const byOrg = new Map<string, DemoUser[]>();
+  for (const u of users.data ?? []) {
+    if (u.org === "factorypulse-platform") continue;
+    byOrg.set(u.org, [...(byOrg.get(u.org) ?? []), u]);
+  }
+  async function choose(u: DemoUser) {
+    setError(null);
+    try {
+      await login(u);
+      navigate(u.role === "maintenance_manager" || u.role === "plant_manager" ? "/approvals" : "/monitoring");
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+  return (
+    <div className="login">
+      <div className="panel card">
+        <div className="brand" style={{ color: "var(--text)", padding: 0, marginBottom: "0.5rem" }}>
+          <img src="/favicon.svg" alt="" width={28} /> FactoryPulse AI
+        </div>
+        <h1>Sign in</h1>
+        <p className="muted">
+          Local development sign-in. Choose a demo identity; each holds one role at one scope. Permissions are enforced by
+          the API.
+        </p>
+        {error && <div className="state error" role="alert">{error}</div>}
+        {users.isLoading && <Loading />}
+        {users.error && <ErrorBox error={users.error} retry={() => void users.refetch()} />}
+        {[...byOrg.entries()].map(([org, list]) => (
+          <section key={org} style={{ marginTop: "1rem" }}>
+            <h2 style={{ marginBottom: "0.5rem" }}>{list[0]?.name.match(/\((.*)\)$/)?.[1] ?? org}</h2>
+            <div className="users">
+              {list.map((u) => (
+                <button key={u.oid} type="button" className="user" onClick={() => void choose(u)} data-testid={`login-${org}-${u.role}`}>
+                  <strong>{u.name.replace(/ \(.*\)$/, "")}</strong>
+                  <span className="muted">{u.role.replace(/_/g, " ")} · {u.scope.toLowerCase()}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

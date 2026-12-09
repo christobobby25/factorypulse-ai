@@ -1,0 +1,77 @@
+{
+  "$id": "https://schemas.factorypulse.dev/agent.run.completed.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.agent.run.completed.v1`. com.factorypulse.agent.run.completed.v1",
+  "properties": {
+    "agent_key": {
+      "title": "Agent Key",
+      "type": "string"
+    },
+    "approval_request_ids": {
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "title": "Approval Request Ids",
+      "type": "array"
+    },
+    "completion_tokens": {
+      "title": "Completion Tokens",
+      "type": "integer"
+    },
+    "cost_usd": {
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "findings_summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Findings Summary"
+    },
+    "incident_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Incident Id"
+    },
+    "prompt_tokens": {
+      "title": "Prompt Tokens",
+      "type": "integer"
+    },
+    "run_id": {
+      "format": "uuid",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "status": {
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "agent_key",
+    "incident_id",
+    "status",
+    "findings_summary",
+    "approval_request_ids",
+    "prompt_tokens",
+    "completion_tokens",
+    "cost_usd"
+  ],
+  "title": "AgentRunCompleted",
+  "type": "object"
+}

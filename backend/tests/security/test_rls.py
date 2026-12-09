@@ -25,6 +25,16 @@ TENANT_TABLES = [
     "incidents",
     "ts_readings",
     "ts_minute",
+    "technicians",
+    "approval_requests",
+    "approval_decisions",
+    "maintenance_work_orders",
+    "machine_shutdowns",
+    "agent_principals",
+    "agent_runs",
+    "agent_steps",
+    "api_idempotency",
+    "org_counters",
 ]
 # Tables with organization_id that intentionally have no tenant RLS, with the reason.
 RLS_EXEMPT = {

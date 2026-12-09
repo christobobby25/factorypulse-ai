@@ -1,5 +1,5 @@
-# Local stack: PostgreSQL, Event Hubs emulator (+ Azurite for its metadata and our checkpoints), API and
-# streaming workers. Azure Service Bus is replaced locally by the Postgres-backed EventBus (ADR-0007).
+# Local stack: PostgreSQL, Event Hubs emulator (+ Azurite for its metadata and our checkpoints), API,
+# streaming workers, agent worker, action executor and the web app. Azure Service Bus is replaced locally by the Postgres-backed EventBus (ADR-0007).
 name: factorypulse
 
 x-backend-env: &backend-env
@@ -95,6 +95,38 @@ services:
     healthcheck: { disable: true }
     depends_on:
       migrate: { condition: service_completed_successfully }
+
+  # Agents: playbook (offline, zero cost) by default. For a real model set FP_LLM_PROVIDER=github|ollama and
+  # FP_LLM_API_KEY in a git-ignored .env file (docker compose reads it automatically).
+  agent-worker:
+    build: { context: ./backend }
+    command: ["fp-worker", "agent"]
+    environment:
+      <<: *backend-env
+      FP_LLM_PROVIDER: ${FP_LLM_PROVIDER:-playbook}
+      FP_LLM_API_KEY: ${FP_LLM_API_KEY:-}
+      FP_LLM_MODEL: ${FP_LLM_MODEL:-}
+      FP_LLM_BASE_URL: ${FP_LLM_BASE_URL:-}
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  executor:
+    build: { context: ./backend }
+    command: ["fp-worker", "executor"]
+    environment: *backend-env
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Web app on http://localhost:8080 (nginx: static build + /api proxy). For hot reload use `make web` instead.
+  web:
+    build: { context: ./frontend }
+    ports: ["8080:8080"]
+    depends_on:
+      api: { condition: service_healthy }
 
   # Healthy fleet telemetry in real time: `docker compose --profile sim up -d simulator`.
   simulator:

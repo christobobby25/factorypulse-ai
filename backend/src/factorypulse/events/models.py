@@ -145,12 +145,74 @@ class AgentTaskRequested(BaseModel):
     idempotency_key: str
 
 
+class AgentRunCompleted(BaseModel):
+    """``com.factorypulse.agent.run.completed.v1``"""
+
+    model_config = ConfigDict(extra="forbid")
+    run_id: uuid.UUID
+    agent_key: str
+    incident_id: uuid.UUID | None
+    status: str
+    findings_summary: str | None
+    approval_request_ids: list[uuid.UUID]
+    prompt_tokens: int
+    completion_tokens: int
+    cost_usd: float
+
+
+class ApprovalRequested(BaseModel):
+    """``com.factorypulse.approval.requested.v1``"""
+
+    model_config = ConfigDict(extra="forbid")
+    approval_request_id: uuid.UUID
+    action_type: str
+    risk_level: Severity
+    scope_path: str
+    expires_at: datetime
+    proposed_by_agent_run_id: uuid.UUID | None
+
+
+class ApprovalDecided(BaseModel):
+    """``com.factorypulse.approval.decided.v1``"""
+
+    model_config = ConfigDict(extra="forbid")
+    approval_request_id: uuid.UUID
+    decision: Literal["APPROVE", "REJECT"]
+    decided_by_user_id: uuid.UUID
+    status_after: str
+
+
+class ActionExecute(BaseModel):
+    """``com.factorypulse.action.execute.v1``: an approved action, queued for the action executor."""
+
+    model_config = ConfigDict(extra="forbid")
+    approval_request_id: uuid.UUID
+    action_type: str
+    payload: dict[str, Any]
+    idempotency_key: str
+
+
+class ActionExecuted(BaseModel):
+    """``com.factorypulse.action.executed.v1``"""
+
+    model_config = ConfigDict(extra="forbid")
+    approval_request_id: uuid.UUID
+    outcome: Literal["EXECUTED", "EXECUTION_FAILED"]
+    result_ref: dict[str, str] | None
+    error: str | None = None
+
+
 EVENT_TYPES: dict[str, type[BaseModel]] = {
     "com.factorypulse.telemetry.machine.v1": MachineTelemetry,
     "com.factorypulse.anomaly.detected.v1": AnomalyDetected,
     "com.factorypulse.incident.opened.v1": IncidentChanged,
     "com.factorypulse.incident.updated.v1": IncidentChanged,
     "com.factorypulse.agent.task.requested.v1": AgentTaskRequested,
+    "com.factorypulse.agent.run.completed.v1": AgentRunCompleted,
+    "com.factorypulse.approval.requested.v1": ApprovalRequested,
+    "com.factorypulse.approval.decided.v1": ApprovalDecided,
+    "com.factorypulse.action.execute.v1": ActionExecute,
+    "com.factorypulse.action.executed.v1": ActionExecuted,
 }
 
 

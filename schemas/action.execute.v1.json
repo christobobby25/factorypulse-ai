@@ -1,0 +1,34 @@
+{
+  "$id": "https://schemas.factorypulse.dev/action.execute.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.action.execute.v1`. com.factorypulse.action.execute.v1``: an approved action, queued for the action executor.",
+  "properties": {
+    "action_type": {
+      "title": "Action Type",
+      "type": "string"
+    },
+    "approval_request_id": {
+      "format": "uuid",
+      "title": "Approval Request Id",
+      "type": "string"
+    },
+    "idempotency_key": {
+      "title": "Idempotency Key",
+      "type": "string"
+    },
+    "payload": {
+      "additionalProperties": true,
+      "title": "Payload",
+      "type": "object"
+    }
+  },
+  "required": [
+    "approval_request_id",
+    "action_type",
+    "payload",
+    "idempotency_key"
+  ],
+  "title": "ActionExecute",
+  "type": "object"
+}
