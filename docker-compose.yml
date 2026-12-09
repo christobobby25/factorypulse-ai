@@ -1,0 +1,46 @@
+# Local stack. Milestone 1: PostgreSQL + API. Later milestones add the Event Hubs / Service Bus emulators,
+# ADX emulator, workers and the web app.
+name: factorypulse
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: factorypulse
+      POSTGRES_USER: fp_owner          # schema owner, migrations and seed only
+      POSTGRES_PASSWORD: fp_owner_dev
+    ports: ["5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/local/postgres-init.sql:/docker-entrypoint-initdb.d/00-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fp_owner -d factorypulse"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: { context: ./backend }
+    command: ["alembic", "upgrade", "head"]
+    environment: &api-env
+      FP_ENVIRONMENT: local
+      FP_DATABASE_URL: postgresql+psycopg://fp_app_login:fp_app_dev@postgres:5432/factorypulse
+      FP_DATABASE_OWNER_URL: postgresql+psycopg://fp_owner:fp_owner_dev@postgres:5432/factorypulse
+      FP_DEV_STATE_DIR: /app/.dev
+    volumes:
+      - devstate:/app/.dev
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    build: { context: ./backend }
+    environment: *api-env
+    ports: ["8000:8000"]
+    volumes:
+      - devstate:/app/.dev
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
+  devstate:

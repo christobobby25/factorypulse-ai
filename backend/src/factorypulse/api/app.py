@@ -1,0 +1,109 @@
+"""FastAPI application factory."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+
+from factorypulse.api.routers import assets, dev_auth, identity, system
+from factorypulse.auth.dev_issuer import DevIssuer
+from factorypulse.auth.tokens import TokenValidator
+from factorypulse.core.config import Settings, get_settings
+from factorypulse.core.db import Database
+from factorypulse.core.errors import install_problem_handlers
+from factorypulse.core.ids import uuid7
+from factorypulse.core.logging import configure_logging, org_id_var, request_id_var, user_id_var
+from factorypulse.core.telemetry import configure_tracing
+
+log = logging.getLogger("factorypulse.api")
+API_PREFIX = "/api/v1"
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging(settings.service_name, settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.db = Database(settings)
+        log.info("api started", extra={"environment": settings.environment})
+        yield
+        await app.state.db.dispose()
+
+    app = FastAPI(
+        title="FactoryPulse AI API",
+        version="0.1.0",
+        description="Multi-tenant manufacturing intelligence platform. See docs/architecture/05-api-spec.md.",
+        lifespan=lifespan,
+        openapi_url=f"{API_PREFIX}/openapi.json",
+        docs_url=f"{API_PREFIX}/docs",
+        redoc_url=None,
+    )
+    app.state.settings = settings
+    dev_issuer = (
+        DevIssuer(
+            settings.auth_issuer,
+            settings.auth_audience,
+            settings.dev_token_ttl_seconds,
+            settings.dev_state_dir,
+        )
+        if settings.dev_auth_enabled
+        else None
+    )
+    app.state.dev_issuer = dev_issuer
+    app.state.token_validator = TokenValidator(settings, dev_issuer)
+
+    install_problem_handlers(app)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "If-Match", "Idempotency-Key"],
+        expose_headers=["ETag", "Location"],
+    )
+
+    @app.middleware("http")
+    async def request_context(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        incoming = request.headers.get("x-request-id", "")
+        rid = incoming if 0 < len(incoming) <= 64 and incoming.isprintable() else str(uuid7())
+        token = request_id_var.set(rid)
+        started = time.perf_counter()
+        try:
+            response = await call_next(request)
+            response.headers["X-Request-ID"] = rid
+            if request.url.path not in ("/healthz", "/readyz"):
+                org_id_var.set(getattr(request.state, "org_id", None))
+                user_id_var.set(getattr(request.state, "user_id", None))
+                log.info(
+                    "request",
+                    extra={
+                        "method": request.method,
+                        "path": request.url.path,
+                        "status": response.status_code,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                    },
+                )
+            return response
+        finally:
+            request_id_var.reset(token)
+            org_id_var.set(None)
+            user_id_var.set(None)
+
+    app.include_router(system.router)
+    app.include_router(identity.router, prefix=API_PREFIX)
+    app.include_router(assets.router, prefix=API_PREFIX)
+    if dev_issuer is not None:
+        app.include_router(dev_auth.router, prefix=API_PREFIX)
+
+    configure_tracing(app, settings.service_name, settings.otel_exporter_otlp_endpoint)
+    return app
+
+
+def app_factory() -> FastAPI:
+    """Entry point for `uvicorn --factory factorypulse.api.app:app_factory`."""
+    return create_app()

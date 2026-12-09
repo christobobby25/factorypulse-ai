@@ -1,0 +1,72 @@
+# 08 — Delivery Plan and Milestones
+
+Status: **Draft for review (Milestone 0)**
+
+Each milestone ships working code, automated tests, documentation, local run instructions and a validation record (`docs/validation/Mx.md`: what was run, results, known gaps). The first three milestones build **one complete vertical slice**. Later milestones broaden it.
+
+## Repository layout (target)
+
+```
+factorypulse-ai/
+  backend/
+    src/factorypulse/
+      core/        settings, logging, telemetry (OTel), db session + tenant context
+      authz/       permission engine, permissions.yaml (single source for matrix + seeds)
+      domain/      assets, production, quality, maintenance, supply, approvals, audit (services + models)
+      api/         FastAPI routers, schemas, middleware (auth, rate limit, problem+json)
+      events/      CloudEvents envelope, Pydantic event models, outbox relay, consumers base
+      timeseries/  TimeSeriesStore protocol: ADX + local adapters, KQL function catalog
+      stream/      stream-processor: windows, detectors, dedup
+      incidents/   correlator
+      tools/       ToolSpec registry + gateway (shared by agents & MCP)
+      agents/      LangGraph graphs, prompts/, definitions, budgets
+      executor/    approved action handlers
+      mcp_server/  FastMCP app
+    migrations/    Alembic
+    tests/         unit/ integration/ security/
+  simulator/       fp-sim package: profiles, machine models, scenarios, transports, ground-truth manifests
+  frontend/        Vite + React + TS + Tailwind + shadcn/ui + React Query + Recharts
+  functions/       Azure Functions app (timers, DLQ)
+  infra/           Terraform (see doc 07)
+  adx/             KQL table, policy and function scripts (applied by migration job)
+  schemas/         generated JSON Schemas for events
+  contracts/       generated OpenAPI
+  evals/           scenarios, graders, results
+  bench/           Locust, ingestion load tests, results
+  docs/            architecture/, adr/, runbooks/, validation/
+  docker-compose.yml, Makefile, .github/workflows/
+```
+
+## Simulator design (summary)
+
+* **Deterministic:** each `(seed, profile, scenario, start_time)` gives byte-identical output. Uses `numpy.random.Generator(PCG64)` with sub-streams derived per machine (`SeedSequence.spawn`), so adding machines does not change existing machines' series.
+* **Profiles:** `small` (2 orgs · 3 factories · 12 lines · 120 machines · 600 sensors), `medium` (5 · 10 · 100 · 1,000 · 5,000), `large` (50 factories · 500 lines · 5,000 machines · 25,000 sensors). Org and factory counts are configurable independently.
+* **Machine physics (lightweight):** each machine model has nominal ranges and couplings: load drives RPM, which drives power and temperature (first-order lag); vibration rises with bearing wear; shift patterns, warm-up, planned stops and sensor noise and dropout (`quality=BAD`).
+* **Scenarios** are composable timed perturbations: `gradual_degradation` (bearing wear → vibration EWMA drift → temperature), `sudden_failure`, `overheating`, `abnormal_vibration`, `production_defects` (defect-rate spike tied to a material lot), `supplier_disruption` and `material_shortage` (ERP events through the API), `factory_downtime` (utility loss → all machines `STOPPED`/`OFFLINE`).
+* **Outputs:** live (IoT Hub device SDK, Event Hubs gateway, stdout/file) and **history backfill** (Parquet / direct ADX ingestion for 50M+ records), plus a ground-truth manifest per run.
+* **Rate control:** events/s target with token-bucket pacing; speed-up factor for compressed time.
+
+## Milestones
+
+| # | Milestone | Scope | Exit criteria |
+|---|---|---|---|
+| **M0** | Architecture *(this)* | Architecture, ER, RBAC, events, API, agents, infra plan, ADRs | Reviewed and approved by the project owner |
+| **M1** | Foundations: tenancy and security core | Monorepo skeleton; docker compose (Postgres); FastAPI app with settings, logging and OTel; Alembic migrations for identity, RBAC and asset hierarchy plus RLS; authz engine with `permissions.yaml`; local dev OIDC issuer; asset APIs (factories → sensors); seed generator (small profile); CI (lint, types, unit, integration, migration up/down, RLS coverage) | Cross-tenant, RLS, matrix-conformance and escalation suites green; `make up && make seed` gives a running API with 2 orgs |
+| **M2** | Telemetry and streaming | Simulator (deterministic, `overheating`, `gradual_degradation`, `sudden_failure`); Event Hubs emulator transport; stream-processor (dedup, windows, 4 detectors, `machine_state` upsert); `TimeSeriesStore` (Kustainer + local adapter); anomalies → Service Bus emulator → correlator → incidents (outbox, idempotent consumers, DLQ); telemetry and incident APIs | Ground-truth test: scenarios detected with precision/recall ≥ targets and p95 detection latency recorded locally; replay produces no duplicates |
+| **M3** | Vertical slice: agent → approval → execution → UI | Tool gateway; Predictive Maintenance agent (LangGraph, Foundry model via config, scripted fake for tests); approval workflow with full SoD; action-executor (maintenance work order, machine shutdown record); audit hash chain; React app: Login, Machine Monitoring (live SSE), Incident view, Agent Activity (trace), Approvals, Work Orders | End to end locally: run `overheating` → incident → agent proposes work order → Maintenance Manager approves → work order exists → audit trail complete. Playwright E2E test of this flow. **First demo.** |
+| **M4** | Infrastructure as code (zero-cost) | Full tier-C Terraform (modules + dev/staging/prod configs, managed identities, OIDC); `infra.yml` CI validation; tier-B free-tier config; OpenTelemetry tracing end to end locally (Jaeger/Aspire dashboard container) | `terraform validate` + tflint + Checkov green in CI; one trace spans reading → execution locally; optional free-tier deploy documented |
+| **M5** | Multi-agent and MCP | Orchestrator + Production, Quality and Supply Chain agents; AI Search knowledge index; Content Safety Prompt Shields; budgets; agent versioning; MCP server (12 tools, Entra OAuth); evaluation harness + first report | Eval gates met (doc 06 §7); MCP tools pass the same security suite as the REST API |
+| **M6** | Operations domains | Production orders, metrics rollups, quality inspections and defects, suppliers, POs, inventory, movements; remaining scenarios (defects, supplier disruption, material shortage, factory downtime); schedule, purchase and inventory approvals + executor handlers | All 5 approval types end to end; scenario evals for each domain |
+| **M7** | Dashboards and digital twin | Executive Dashboard, Factory Overview, Production Lines, Predictive Maintenance, Quality, Supply Chain, Inventory pages; Digital Twin graph view (hierarchy + FEEDS relationships + live state) and DTDL export | All core pages backed by real APIs with filters, search, pagination, loading and error states; responsive |
+| **M8** | Administration | User Management, RBAC Management, Audit Logs (with hash-chain verification), Telemetry Simulator control, System Monitoring pages | Admin flows covered by E2E tests and security suite |
+| **M9** | Hardening and observability | Workbooks and alerts; rate limiting; token and cost dashboards; DLQ triage UI; security scans clean or triaged; threat model doc; break-glass procedure | Dashboards populated from real traffic; OWASP ASVS L2 checklist reviewed |
+| **M10** | Performance (local) | Large-profile seed and 50M-record backfill; 5k msg/s ingestion; detection latency; time-series query benchmarks; Locust 100 concurrent users; agent latency | `docs/benchmarks.md` with measured results and the hardware used |
+| **M11** | Portfolio packaging | Final architecture diagrams; runbooks; demo script and 3–5 min recorded walkthrough; README polish; optional free-tier live link | Public repo with video, docs complete |
+
+## Open questions for the project owner
+
+Decided 2026-12-09: **zero-cost delivery** (ADR-0007). Remaining:
+
+1. **GitHub:** repository owner and when to make it public (recommendation: from M3, once the security baseline is in).
+2. **Agent framework:** LangGraph (ADR-0001) unless Microsoft Agent Framework is preferred.
+3. **Optional live link (tier B):** decide at M11 whether a free-tier Azure deployment is worth the credit-card requirement.

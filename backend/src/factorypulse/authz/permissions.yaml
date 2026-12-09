@@ -1,0 +1,273 @@
+# Single source of truth for roles and permissions.
+# Seeded into the roles / permissions / role_permissions tables by migrations and the seed tool.
+# tests/security/test_matrix_conformance.py asserts this file matches the matrix in docs/architecture/03-rbac.md.
+#
+# Grant letters: R=read C=create U=update D=delete A=approve X=execute
+
+resources:
+  organization: RCUD
+  user: RCUD
+  role_assignment: RCUD
+  asset: RCUD
+  telemetry: R
+  anomaly: RU
+  incident: RU
+  production_order: RCUD
+  production_schedule: RA
+  production_metric: RC
+  quality_inspection: RCUD
+  defect: RCUD
+  maintenance_work_order: RCUDAX
+  machine_shutdown: RAX
+  technician: RCUD
+  supplier: RCUD
+  purchase_order: RCUA
+  inventory_item: RCU
+  inventory_adjustment: RCA
+  agent_run: RX
+  approval_request: RC
+  audit_event: R
+  simulator: RX
+  system_monitoring: R
+
+roles:
+  platform_admin:
+    name: Platform Admin
+    scopes: [PLATFORM]          # granted via users.is_platform_admin, never via the role-assignment API
+    platform_only: true
+    grants:
+      organization: CRUD
+      user: CR
+      role_assignment: CR
+      audit_event: R
+      simulator: RX
+      system_monitoring: R
+
+  org_admin:
+    name: Organization Admin
+    scopes: [ORG]
+    grants:
+      organization: RU
+      user: CRUD
+      role_assignment: CRUD
+      asset: CRUD
+      telemetry: R
+      anomaly: R
+      incident: R
+      production_order: R
+      production_schedule: R
+      production_metric: R
+      quality_inspection: R
+      defect: R
+      maintenance_work_order: R
+      technician: R
+      supplier: R
+      purchase_order: RA
+      inventory_item: R
+      agent_run: RX
+      approval_request: R
+      audit_event: R
+      simulator: RX
+      system_monitoring: R
+
+  plant_manager:
+    name: Plant Manager
+    scopes: [FACTORY]
+    grants:
+      organization: R
+      user: R
+      role_assignment: R
+      asset: CRU
+      telemetry: R
+      anomaly: RU
+      incident: RU
+      production_order: CRUD
+      production_schedule: RA
+      production_metric: R
+      quality_inspection: R
+      defect: R
+      maintenance_work_order: RA
+      machine_shutdown: RAX
+      technician: R
+      supplier: R
+      purchase_order: RA
+      inventory_item: R
+      inventory_adjustment: RA
+      agent_run: RX
+      approval_request: RC
+
+  production_manager:
+    name: Production Manager
+    scopes: [FACTORY, DEPARTMENT, LINE]
+    grants:
+      organization: R
+      asset: R
+      telemetry: R
+      anomaly: R
+      incident: R
+      production_order: CRU
+      production_schedule: RA
+      production_metric: RC
+      quality_inspection: R
+      defect: RC
+      maintenance_work_order: RC
+      machine_shutdown: R
+      supplier: R
+      purchase_order: R
+      inventory_item: R
+      agent_run: RX
+      approval_request: RC
+
+  maintenance_manager:
+    name: Maintenance Manager
+    scopes: [FACTORY, DEPARTMENT]
+    grants:
+      organization: R
+      user: R
+      role_assignment: R
+      asset: RU
+      telemetry: R
+      anomaly: RU
+      incident: RU
+      production_order: R
+      production_schedule: R
+      production_metric: R
+      quality_inspection: R
+      defect: R
+      maintenance_work_order: CRUDAX
+      machine_shutdown: RAX
+      technician: CRUD
+      purchase_order: RC
+      inventory_item: R
+      agent_run: RX
+      approval_request: RC
+    field_restrictions:
+      # Matrix note 4: operational fields only, not hierarchy placement or identity.
+      asset:update: [criticality, notes]
+
+  maintenance_technician:
+    name: Maintenance Technician
+    scopes: [FACTORY, DEPARTMENT, LINE]
+    grants:
+      organization: R
+      asset: R
+      telemetry: R
+      anomaly: R
+      incident: R
+      defect: RC
+      maintenance_work_order: RUX
+      machine_shutdown: R
+      technician: R
+      inventory_item: R
+      agent_run: RX
+      approval_request: RC
+
+  quality_manager:
+    name: Quality Manager
+    scopes: [ORG, FACTORY]
+    grants:
+      organization: R
+      asset: R
+      telemetry: R
+      anomaly: R
+      incident: R
+      production_order: R
+      production_schedule: R
+      production_metric: R
+      quality_inspection: CRUD
+      defect: CRUD
+      maintenance_work_order: RC
+      supplier: R
+      inventory_item: R
+      agent_run: RX
+      approval_request: RC
+
+  supply_chain_manager:
+    name: Supply Chain Manager
+    scopes: [ORG, FACTORY]
+    grants:
+      organization: R
+      asset: R
+      anomaly: R
+      incident: R
+      production_order: R
+      production_schedule: R
+      production_metric: R
+      defect: R
+      supplier: CRUD
+      purchase_order: CRUA
+      inventory_item: CRU
+      inventory_adjustment: RCA
+      agent_run: RX
+      approval_request: RC
+
+  data_analyst:
+    name: Data Analyst
+    scopes: [ORG, FACTORY]
+    grants:
+      organization: R
+      asset: R
+      telemetry: R
+      anomaly: R
+      incident: R
+      production_order: R
+      production_schedule: R
+      production_metric: R
+      quality_inspection: R
+      defect: R
+      maintenance_work_order: R
+      supplier: R
+      purchase_order: R
+      inventory_item: R
+      agent_run: RX
+      simulator: R
+      system_monitoring: R
+
+  executive:
+    name: Executive
+    scopes: [ORG]
+    grants:
+      organization: R
+      asset: R
+      telemetry: R
+      anomaly: R
+      incident: R
+      production_order: R
+      production_schedule: R
+      production_metric: R
+      quality_inspection: R
+      defect: R
+      maintenance_work_order: R
+      supplier: R
+      purchase_order: R
+      inventory_item: R
+      agent_run: RX
+      approval_request: R
+
+  auditor:
+    name: Auditor
+    scopes: [ORG]
+    grants:
+      organization: R
+      user: R
+      role_assignment: R
+      asset: R
+      telemetry: R
+      anomaly: R
+      incident: R
+      production_order: R
+      production_schedule: R
+      production_metric: R
+      quality_inspection: R
+      defect: R
+      maintenance_work_order: R
+      machine_shutdown: R
+      technician: R
+      supplier: R
+      purchase_order: R
+      inventory_item: R
+      inventory_adjustment: R
+      agent_run: R
+      approval_request: R
+      audit_event: R
+      system_monitoring: R
