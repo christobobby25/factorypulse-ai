@@ -66,6 +66,40 @@ jobs:
             backend/test-results.xml
             backend/detection-quality.jsonl
 
+  # ADX time-series store against Kustainer (the ADX emulator, x86 only, so it cannot run on ARM laptops).
+  adx:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      kustainer:
+        image: mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest
+        env:
+          ACCEPT_EULA: "Y"
+        ports: ["8080:8080"]
+        options: --memory 4g
+    env:
+      FP_KUSTO_URI: http://localhost:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --frozen
+      - name: Wait for Kustainer
+        run: |
+          timeout 300 bash -c 'until curl -sf -X POST localhost:8080/v1/rest/mgmt -H "Content-Type: application/json" \
+            -d "{\"csl\":\".show cluster\",\"db\":\"NetDefaultDB\"}" >/dev/null; do sleep 5; done'
+      - name: ADX store tests (schema.kql, MachineSeries, LineHealth, dedup, tenant scoping)
+        run: uv run pytest -m kusto --junitxml=adx-results.xml tests/integration/test_adx_store.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adx-test-results
+          path: backend/adx-results.xml
+
   web:
     runs-on: ubuntu-latest
     steps:
@@ -115,7 +149,7 @@ jobs:
         working-directory: backend
         run: uv sync --frozen && uv run fp-seed seed --profile small
       - name: Start API, correlator, agent worker, executor and web
-        run: docker compose up -d --build --wait api correlator agent-worker executor web
+        run: docker compose up -d --build --wait otel api correlator agent-worker executor web
       - name: Install Playwright
         working-directory: frontend
         run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium

@@ -95,7 +95,7 @@ def test_eventhubs_pipeline(
         )
         correlator = PgConsumer(worker_sessionmaker(stream_settings), QUEUE, handle_anomaly, idle_sleep_s=0.05)
         tasks = [asyncio.create_task(processor.run(stop)), asyncio.create_task(correlator.run(stop))]
-        transport = EventHubTransport(stream_settings.eventhub_connection_string, stream_settings.eventhub_name)
+        transport = EventHubTransport(stream_settings)
         try:
             await asyncio.sleep(3)  # partition ownership
             for _ in range(2):  # the second pass re-sends identical events (at-least-once delivery)

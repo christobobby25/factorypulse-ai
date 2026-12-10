@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Secrets can also come from TF_VAR_database_urls etc.
+image_repository      = "ghcr.io/<owner>/factorypulse-ai"
+image_tag             = "<git sha>"
+budget_contact_emails = ["you@example.com"]
+budget_start_date     = "2027-01-01T00:00:00Z"
+database_urls = {
+  owner  = "postgresql+psycopg://fp_owner:<pw>@<neon-host>/factorypulse?sslmode=require"
+  app    = "postgresql+psycopg://fp_app_login:<pw>@<neon-host>/factorypulse?sslmode=require"
+  worker = "postgresql+psycopg://fp_worker_login:<pw>@<neon-host>/factorypulse?sslmode=require"
+}
+# github_models_token = "github_pat_..."
+# adx_cluster_uri     = "https://<name>.<region>.kusto.windows.net"

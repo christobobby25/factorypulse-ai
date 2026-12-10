@@ -1,0 +1,114 @@
+name: deploy
+
+# Manual deployment of an image built by build.yml (ADR-0007: nothing deploys by itself). Disabled unless the
+# repository variable DEPLOY_ENABLED is "true", and every environment is a GitHub environment that can require a
+# reviewer. Azure is reached with GitHub OIDC only (infra/bootstrap); no client secret exists anywhere.
+#
+# Order: migrate with the new image (migrations are expand-then-contract, so the running revision keeps working),
+# roll the apps forward with `terraform apply -var image_tag=…` (state stays the source of truth), smoke-test, and
+# on failure apply the previous tag again.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        type: choice
+        options: [free, dev, staging, prod]
+        default: free
+      image_tag:
+        description: "Image tag to deploy (a commit SHA built by build.yml)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC → Entra federated credential of this environment's deployer
+    env:
+      ENV_DIR: infra/envs/${{ inputs.environment }}
+      TAG: ${{ inputs.image_tag }}
+      ARM_USE_OIDC: "true"
+      ARM_USE_AZUREAD: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # Tier B only: free external services, held as environment secrets (none are Azure credentials).
+      TF_VAR_database_urls: ${{ secrets.TF_VAR_DATABASE_URLS }}
+      TF_VAR_github_models_token: ${{ secrets.TF_VAR_GITHUB_MODELS_TOKEN }}
+      TF_VAR_budget_contact_emails: ${{ vars.BUDGET_CONTACT_EMAILS }} # JSON list, e.g. ["you@example.com"]
+      TF_VAR_budget_start_date: ${{ vars.BUDGET_START_DATE }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the image exists
+        run: |
+          # Every tier deploys the GHCR images build.yml published (tier C's ACR is then not used for pulls).
+          echo "TF_VAR_image_repository=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          [[ "$TAG" =~ ^[0-9a-f]{40}$ ]] || { echo "image_tag must be a full commit SHA"; exit 1; }
+          docker manifest inspect "ghcr.io/${GITHUB_REPOSITORY,,}/fp-api:$TAG" >/dev/null
+          docker manifest inspect "ghcr.io/${GITHUB_REPOSITORY,,}/fp-web:$TAG" >/dev/null
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+      - name: Terraform init
+        run: terraform -chdir="$ENV_DIR" init -input=false -backend-config="storage_account_name=${{ vars.TF_STATE_ACCOUNT }}"
+      - name: Current deployment
+        id: current
+        run: |
+          out=$(terraform -chdir="$ENV_DIR" output -json)
+          rg=$(jq -r '(.resource_group_name // .resource_group).value' <<<"$out")
+          api=$(az containerapp list -g "$rg" --query "[?ends_with(name, '-api')].name | [0]" -o tsv)
+          image=$(az containerapp show -g "$rg" -n "$api" --query 'properties.template.containers[0].image' -o tsv)
+          {
+            echo "rg=$rg"
+            echo "web_url=$(jq -r '.web_url.value' <<<"$out")"
+            echo "previous_tag=${image##*:}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Deploying $TAG over ${image##*:} in $rg"
+      - name: Migrate
+        env:
+          RG: ${{ steps.current.outputs.rg }}
+        run: |
+          job=$(az containerapp job list -g "$RG" --query "[?ends_with(name, '-migrate')].name | [0]" -o tsv)
+          az containerapp job update -g "$RG" -n "$job" --image "ghcr.io/${GITHUB_REPOSITORY,,}/fp-api:$TAG" -o none
+          run=$(az containerapp job start -g "$RG" -n "$job" --query name -o tsv)
+          for _ in $(seq 60); do
+            status=$(az containerapp job execution show -g "$RG" -n "$job" --job-execution-name "$run" --query properties.status -o tsv)
+            echo "migration $run: $status"
+            case "$status" in Succeeded) exit 0 ;; Failed|Stopped|Degraded) exit 1 ;; esac
+            sleep 10
+          done
+          exit 1
+      - name: Roll forward
+        run: terraform -chdir="$ENV_DIR" apply -input=false -auto-approve -var "image_tag=$TAG"
+      - name: Smoke test
+        id: smoke
+        env:
+          WEB: ${{ steps.current.outputs.web_url }}
+        run: |
+          for _ in $(seq 30); do
+            curl -fsS "$WEB/healthz" >/dev/null \
+              && [ "$(curl -s -o /dev/null -w '%{http_code}' "$WEB/api/v1/me")" = 401 ] \
+              && curl -fsS "$WEB/config.js" | grep -q authMode \
+              && { echo "smoke test passed"; exit 0; }
+            sleep 10
+          done
+          echo "smoke test failed"; exit 1
+      - name: Roll back
+        if: failure() && steps.current.outputs.previous_tag != '' && steps.current.outputs.previous_tag != inputs.image_tag
+        run: terraform -chdir="$ENV_DIR" apply -input=false -auto-approve -var "image_tag=${{ steps.current.outputs.previous_tag }}"

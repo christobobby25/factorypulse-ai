@@ -1,4 +1,5 @@
 # Web app: static build served by nginx, which also proxies /api to the API (one origin, as in Azure).
+# Runtime settings come from the environment: FP_API_UPSTREAM (nginx template) and FP_AUTH_MODE / FP_ENTRA_* (config.js).
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -6,8 +7,14 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build
 
-FROM nginx:1.27-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+FROM nginx:1.30-alpine
+# Base images lag security fixes by days; take the fixed packages now (Trivy gates the build, see build.yml).
+RUN apk upgrade --no-cache
+ENV FP_API_UPSTREAM=http://api:8000 \
+    FP_AUTH_MODE=dev \
+    NGINX_ENVSUBST_FILTER=^FP_
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY docker/40-fp-config.sh /docker-entrypoint.d/40-fp-config.sh
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/healthz || exit 1

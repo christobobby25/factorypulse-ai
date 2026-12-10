@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from factorypulse.agents.definitions import AgentSpec
+from factorypulse.core import telemetry
 from factorypulse.core.ids import uuid7
 
 DEFAULT_BUDGETS = {"runs_per_hour": 20, "tokens_per_day": 2_000_000}
@@ -63,13 +64,15 @@ async def create_run(
     ).scalar_one()
     over = recent >= budgets["runs_per_hour"]
     run_id = uuid7()
+    traceparent = telemetry.current_traceparent()
     row = (
         await session.execute(
             text("""
                 INSERT INTO agent_runs (id, organization_id, agent_definition_id, agent_key, incident_id, trigger,
-                    initiated_by_user_id, status, idempotency_key, input, scope_path, error, ended_at)
+                    initiated_by_user_id, status, idempotency_key, input, scope_path, error, ended_at,
+                    traceparent, trace_id)
                 VALUES (:id, :org, :def, :key, :incident, :trigger, :user, :status, :idem, CAST(:input AS jsonb),
-                    CAST(:path AS ltree), :error, CASE WHEN :over THEN now() END)
+                    CAST(:path AS ltree), :error, CASE WHEN :over THEN now() END, :traceparent, :trace_id)
                 ON CONFLICT (organization_id, idempotency_key) DO NOTHING
                 RETURNING id, status
             """),
@@ -87,6 +90,9 @@ async def create_run(
                 "path": scope_path,
                 "error": "The organization's hourly agent run budget is exhausted" if over else None,
                 "over": over,
+                # The claim loop executes the run later, in another task: it continues this trace from the row.
+                "traceparent": traceparent,
+                "trace_id": telemetry.trace_id_of(traceparent),
             },
         )
     ).first()

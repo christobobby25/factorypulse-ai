@@ -9,6 +9,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from factorypulse.bus.postgres import PgConsumer
+from factorypulse.core import telemetry
 from factorypulse.incidents.correlator import QUEUE, handle_anomaly
 from factorypulse.simulator.engine import Simulator
 from factorypulse.simulator.fleet import MachineSpec
@@ -38,15 +39,20 @@ async def simulate(
     found: list[DetectedAnomaly] = []
     store = PostgresTimeSeriesStore()
     for tick in sim.ticks(duration_s):
-        out = []
-        for msg in tick.messages:
-            out += proc.process(msg, tick.ts)
-        out += proc.advance_watermark(tick.ts)
-        found += out
-        async with sm() as s, s.begin():
-            await persist_outputs(s, out, proc.take_dirty_states())
-            if store_all or tick.ts.second == 0:
-                await store.write(s, tick.messages)
+        # One root span per tick plays the part of the gateway's send span on the Event Hubs path.
+        with telemetry.span("simulator.tick", parent=False, attributes={"simulator.ts": tick.ts.isoformat()}):
+            traceparent = telemetry.current_traceparent()
+            out = []
+            for msg in tick.messages:
+                out += proc.process(msg, tick.ts)
+            for a in out:
+                a.traceparent = traceparent
+            out += proc.advance_watermark(tick.ts)
+            found += out
+            async with sm() as s, s.begin():
+                await persist_outputs(s, out, proc.take_dirty_states(), live=False)
+                if store_all or tick.ts.second == 0:
+                    await store.write(s, tick.messages)
     if correlate:
         await PgConsumer(sm, QUEUE, handle_anomaly).drain()
     return proc, found

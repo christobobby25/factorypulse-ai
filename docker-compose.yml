@@ -1,5 +1,6 @@
 # Local stack: PostgreSQL, Event Hubs emulator (+ Azurite for its metadata and our checkpoints), API,
-# streaming workers, agent worker, action executor and the web app. Azure Service Bus is replaced locally by the Postgres-backed EventBus (ADR-0007).
+# streaming workers, agent worker, action executor, the web app and the Aspire dashboard (traces, metrics).
+# Azure Service Bus is replaced locally by the Postgres-backed EventBus (ADR-0007).
 name: factorypulse
 
 x-backend-env: &backend-env
@@ -12,8 +13,18 @@ x-backend-env: &backend-env
     Endpoint=sb://eventhubs;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=SAS_KEY_VALUE;UseDevelopmentEmulator=true;
   FP_CHECKPOINT_STORAGE_CONNECTION_STRING: >-
     DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=http://azurite:10000/devstoreaccount1;
+  FP_OTEL_EXPORTER_OTLP_ENDPOINT: http://otel:18890
 
 services:
+  # OpenTelemetry: the Aspire dashboard receives OTLP and shows traces, metrics and logs on http://localhost:18888.
+  # Processes run on the host (make workers, make sim) export to http://localhost:18890. Local only: anonymous UI.
+  otel:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5
+    environment:
+      ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"
+      Dashboard__TelemetryLimits__MaxTraceCount: "20000"
+    ports: ["127.0.0.1:18888:18888", "127.0.0.1:18890:18890"]
+
   postgres:
     image: postgres:16-alpine
     environment:
@@ -125,6 +136,9 @@ services:
   web:
     build: { context: ./frontend }
     ports: ["8080:8080"]
+    environment:
+      FP_API_UPSTREAM: http://api:8000
+      FP_AUTH_MODE: dev  # entra: also set FP_ENTRA_TENANT_ID, FP_ENTRA_CLIENT_ID, FP_ENTRA_API_SCOPE
     depends_on:
       api: { condition: service_healthy }
 

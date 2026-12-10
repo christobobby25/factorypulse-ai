@@ -112,7 +112,7 @@ flowchart TB
 | `incident-correlator` | Python, Service Bus consumer | Queue depth | Groups anomalies into incidents, debounces, scores severity, applies per-org agent budgets |
 | `agent-worker` | Python, LangGraph | Queue depth (sessions) | Supervisor + specialist agents, run logging, approval proposals |
 | `action-executor` | Python, Service Bus consumer | Queue depth | Idempotent execution of approved actions |
-| `functions` | Azure Functions (Python, Flex Consumption) | Timer / Service Bus DLQ | Approval expiry sweep, scheduled ADX anomaly scan, DLQ triage and alerting |
+| `functions` | Azure Functions (Python, Flex Consumption) | Timer / Service Bus DLQ | Approval expiry sweep, scheduled ADX anomaly scan, DLQ triage and alerting. *Not built at M4; these jobs may run as Container Apps jobs instead (doc 07 §9)* |
 | `simulator` | Python CLI / Container Apps Job | Manual / scheduled | Deterministic telemetry + ERP scenario generation |
 
 All Python services live in one repo and share the `factorypulse` package: domain models, the authorization engine, event schemas and adapters. Each service is a separate entrypoint and image target.
@@ -207,11 +207,11 @@ Every service that changes PostgreSQL and also publishes an event uses the **tra
 |---|---|---|
 | PostgreSQL Flexible Server | `postgres:16` container with `ltree`, `pgcrypto` | Same migrations; RLS fully exercised |
 | Event Hubs | Official **Azure Event Hubs emulator** + Azurite | Checkpoints in Azurite blob |
-| Service Bus | Postgres-backed `EventBus` adapter (`bus_messages`; doc 04 §3) | The official emulator needs an x86 SQL container, which is slow on Apple Silicon; a Service Bus adapter comes with M4 |
-| Azure Data Explorer | `TimeSeriesStore` Postgres adapter (`ts_readings` + per-minute rollup `ts_minute`) | **Kustainer** (the ADX emulator) is x86-64 only and crashes under emulation on Apple Silicon (M2 finding). The ADX adapter and its KQL tests come in M4 and run against Kustainer on x86 CI runners. |
-| IoT Hub | No emulator; simulator `--transport eventhubs` | IoT Hub transport tested in the Azure dev env |
+| Service Bus | Postgres-backed `EventBus` adapter (`bus_messages`; doc 04 §3) | The official emulator needs an x86 SQL container, which is slow on Apple Silicon. The Service Bus adapter (M4, `bus/servicebus.py`) is selected with `FP_EVENT_BUS=servicebus`: outbox rows are relayed per destination and consumed by session receivers; its relay and consumer logic are tested against Postgres with a fake sender |
+| Azure Data Explorer | `TimeSeriesStore` Postgres adapter (`ts_readings` + per-minute rollup `ts_minute`) | **Kustainer** (the ADX emulator) is x86-64 only and crashes under emulation on Apple Silicon (M2 finding). The ADX adapter (M4, `timeseries/adx.py` + `kql/schema.kql`) is tested against Kustainer in the CI `adx` job only |
+| IoT Hub | No emulator; simulator `--transport eventhubs` | The IoT Hub transport (`--transport iothub`, M4) is unit-tested against a mocked hub (registration, SAS signing, batch format); it has not run against a real hub |
 | Azure OpenAI | **Playbook model** by default (deterministic, offline, no tokens billed); GitHub Models (free) or Ollama via the `ChatModel` adapter; **scripted model** for tests | Unit/integration/E2E tests never call a live model; evals (M5) do |
-| Entra ID | Local dev OIDC issuer (signed JWTs, same claims) | Refuses to start when `ENVIRONMENT=production` |
+| Entra ID | Local dev OIDC issuer (signed JWTs, same claims) | Refuses to start when `ENVIRONMENT=production`. The web app switches to MSAL sign-in with `FP_AUTH_MODE=entra` (runtime `config.js`) |
 | Key Vault | `.env` (git-ignored) | Code reads settings through one `Settings` class |
 
 `docker compose up -d` runs the whole slice locally: `postgres`, `migrate`, `api`, `stream-processor`, `ts-sink`, `correlator`, `agent-worker`, `executor` and `web` (nginx serving the production build on http://localhost:8080 and proxying `/api`, SSE unbuffered), plus the Event Hubs emulator and Azurite. `make web` runs the Vite dev server with hot reload instead. `make demo` (`fp-demo incident`) raises a fresh overheating incident on the demo line in about 2 s, so the full flow can be shown without waiting for real-time telemetry.
@@ -222,7 +222,7 @@ Every service that changes PostgreSQL and also publishes an event uses the **tra
 |---|---|
 | Security | Entra ID, scoped RBAC, RLS, ADX RLS, managed identities, no secrets in code, Key Vault, input validation, prompt-injection controls, cross-tenant test suite |
 | Reliability | Outbox, idempotent consumers, Service Bus DLQ + triage, Event Hubs checkpointing, retries with jittered backoff, timeouts everywhere |
-| Observability | OpenTelemetry (traces, metrics, logs) → Application Insights; W3C `traceparent` carried through events; agent/token/cost metrics |
+| Observability | OpenTelemetry (traces, metrics) → Application Insights in Azure, the Aspire dashboard locally (OTLP); W3C `traceparent` carried in Event Hubs properties, CloudEvents and Service Bus messages, and stored on agent runs and approval requests so the trace resumes after a human decision (a span link records the approver's request); agent token/cost metrics |
 | Scalability | Stateless services, KEDA scaling, Event Hubs partitioning by machine, ADX for time series, cursor pagination |
 | Maintainability | One Python domain package, typed contracts (Pydantic ↔ JSON Schema ↔ generated TS types), ADRs, migration discipline |
 | Cost | Dev profile with stop/start of ADX and Postgres, budgets and alerts, per-org LLM budgets |

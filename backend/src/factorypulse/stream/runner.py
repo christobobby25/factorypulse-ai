@@ -16,16 +16,18 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from azure.core.exceptions import ResourceExistsError
+from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
 from azure.eventhub import EventData
 from azure.eventhub.aio import EventHubConsumerClient, PartitionContext
 from azure.eventhub.extensions.checkpointstoreblobaio import BlobCheckpointStore
-from azure.storage.blob.aio import BlobServiceClient
 from pydantic import ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from factorypulse.core.config import Settings
+from factorypulse.core.db import make_async_engine
+from factorypulse.core.telemetry import property_traceparent
 from factorypulse.events.models import MachineTelemetry
+from factorypulse.stream import clients
 from factorypulse.stream.persist import load_registry, persist_outputs
 from factorypulse.stream.processor import StreamProcessor
 from factorypulse.timeseries.store import PostgresTimeSeriesStore
@@ -36,36 +38,75 @@ REGISTRY_REFRESH_S = 60
 
 
 def worker_sessionmaker(settings: Settings) -> async_sessionmaker[AsyncSession]:
-    engine = create_async_engine(settings.worker_database_url, pool_size=5, pool_pre_ping=True)
+    engine = make_async_engine(settings.worker_database_url, settings, pool_size=5)
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
 async def ensure_checkpoint_container(settings: Settings) -> None:
-    async with BlobServiceClient.from_connection_string(settings.checkpoint_storage_connection_string) as svc:
+    async with clients.blob_service(settings) as svc:
         container = svc.get_container_client(settings.checkpoint_container)
         with contextlib.suppress(ResourceExistsError):  # several services may race to create it
             await container.create_container()
 
 
+def stale_partitions(checkpoints: dict[str, int], last_sequence: dict[str, int]) -> set[str]:
+    """Partitions whose checkpoint is ahead of the newest event: the hub was recreated (an Event Hubs emulator
+    restart does this every time), so sequence numbers started again from zero. Resuming from such a checkpoint
+    would silently wait for events that will not arrive until the counter catches up."""
+    return {pid for pid, seq in checkpoints.items() if pid in last_sequence and seq > last_sequence[pid]}
+
+
+async def reconcile_checkpoints(settings: Settings, group: str, default_position: Any) -> Any:
+    """Drop stale checkpoints and return the starting position: such partitions are read from their start, since
+    everything in them arrived after the reset. Returns ``default_position`` unchanged when nothing is stale."""
+    client = clients.consumer(settings, group)
+    async with client:
+        pids = await client.get_partition_ids()
+        last = {pid: (await client.get_partition_properties(pid))["last_enqueued_sequence_number"] for pid in pids}
+    namespace = clients.namespace_host(settings)
+    store = clients.checkpoint_store(settings)
+    async with store:
+        checkpoints = {
+            c["partition_id"]: int(c["sequence_number"])
+            for c in await store.list_checkpoints(namespace, settings.eventhub_name, group)
+            if c.get("sequence_number") is not None
+        }
+    stale = stale_partitions(checkpoints, last)
+    if not stale:
+        return default_position
+    async with clients.blob_service(settings) as svc:
+        container = svc.get_container_client(settings.checkpoint_container)
+        for pid in stale:
+            # Blob layout of azure-eventhub-checkpointstoreblob: <namespace>/<hub>/<group>/checkpoint/<partition>.
+            name = f"{namespace}/{settings.eventhub_name}/{group}/checkpoint/{pid}".lower()
+            with contextlib.suppress(ResourceNotFoundError):
+                await container.delete_blob(name)
+    log.warning(
+        "event hub was reset: stale checkpoints dropped",
+        extra={"consumer_group": group, "partitions": sorted(stale), "checkpoints": checkpoints, "last": last},
+    )
+    return {pid: ("-1" if pid in stale else default_position) for pid in pids}
+
+
 def _consumer(settings: Settings, group: str) -> tuple[EventHubConsumerClient, BlobCheckpointStore]:
     """A load-balancing consumer plus its checkpoint store; the caller closes both."""
-    store = BlobCheckpointStore.from_connection_string(
-        settings.checkpoint_storage_connection_string, settings.checkpoint_container
-    )
-    client = EventHubConsumerClient.from_connection_string(
-        settings.eventhub_connection_string,
-        consumer_group=group,
-        eventhub_name=settings.eventhub_name,
-        checkpoint_store=store,
-    )
-    return client, store
+    store = clients.checkpoint_store(settings)
+    return clients.consumer(settings, group, store), store
 
 
-def _parse(events: list[EventData], stats: dict[str, int]) -> list[tuple[MachineTelemetry, datetime | None]]:
+def _parse(
+    events: list[EventData], stats: dict[str, int]
+) -> list[tuple[MachineTelemetry, datetime | None, str | None]]:
     out = []
     for ev in events:
         try:
-            out.append((MachineTelemetry.model_validate_json(ev.body_as_str()), ev.enqueued_time))
+            out.append(
+                (
+                    MachineTelemetry.model_validate_json(ev.body_as_str()),
+                    ev.enqueued_time,
+                    property_traceparent(ev.properties),
+                )
+            )
         except (ValidationError, ValueError) as exc:
             # Event Hubs has no dead-letter queue; malformed events are counted, logged and skipped.
             stats["invalid"] += 1
@@ -115,9 +156,12 @@ class StreamProcessorService:
         pid = ctx.partition_id
         machines = self.partition_machines.setdefault(pid, set())
         anomalies = []
-        for msg, enqueued in _parse(events, self.stats):
+        for msg, enqueued, traceparent in _parse(events, self.stats):
             machines.add(msg.machine_id)
-            anomalies += self.processor.process(msg, enqueued)
+            found = self.processor.process(msg, enqueued)
+            for a in found:
+                a.traceparent = traceparent
+            anomalies += found
             last = self.partition_clock.get(pid)
             if last is None or msg.ts > last[0]:
                 self.partition_clock[pid] = (msg.ts, time.monotonic())
@@ -135,7 +179,9 @@ class StreamProcessorService:
     async def run(self, stop: asyncio.Event) -> None:
         await ensure_checkpoint_container(self.settings)
         await self.refresh_registry()
-        client, store = _consumer(self.settings, self.consumer_group or "stream-processor")
+        group = self.consumer_group or "stream-processor"
+        position = await reconcile_checkpoints(self.settings, group, self.starting_position)
+        client, store = _consumer(self.settings, group)
         log.info("stream processor started", extra={"machines": len(self.processor.trackers)})
         async with client:
             task = asyncio.create_task(
@@ -143,7 +189,7 @@ class StreamProcessorService:
                     on_event_batch=self.on_batch,
                     max_batch_size=500,
                     max_wait_time=1.0,
-                    starting_position=self.starting_position,
+                    starting_position=position,
                 )
             )
             await stop.wait()
@@ -166,7 +212,7 @@ class TimeSeriesSinkService:
     async def on_batch(self, ctx: PartitionContext, events: list[EventData]) -> None:
         if not events:
             return
-        messages = [m for m, _ in _parse(events, self.stats)]
+        messages = [m for m, _, _ in _parse(events, self.stats)]
         async with self.sessionmaker() as session, session.begin():
             self.stats["readings_new"] += await self.store.write(session, messages)
         await ctx.update_checkpoint(events[-1])
@@ -174,7 +220,9 @@ class TimeSeriesSinkService:
 
     async def run(self, stop: asyncio.Event) -> None:
         await ensure_checkpoint_container(self.settings)
-        client, store = _consumer(self.settings, self.consumer_group or "ts-sink")
+        group = self.consumer_group or "ts-sink"
+        position = await reconcile_checkpoints(self.settings, group, self.starting_position)
+        client, store = _consumer(self.settings, group)
         log.info("time-series sink started")
         async with client:
             task = asyncio.create_task(
@@ -182,7 +230,7 @@ class TimeSeriesSinkService:
                     on_event_batch=self.on_batch,
                     max_batch_size=1000,
                     max_wait_time=1.0,
-                    starting_position=self.starting_position,
+                    starting_position=position,
                 )
             )
             await stop.wait()

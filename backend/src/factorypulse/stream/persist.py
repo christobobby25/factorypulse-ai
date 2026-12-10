@@ -10,11 +10,13 @@ from __future__ import annotations
 import json
 import uuid
 from collections import defaultdict
+from datetime import UTC, datetime
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from factorypulse.bus.postgres import publish
+from factorypulse.core import telemetry
 from factorypulse.core.db import set_tenant_context
 from factorypulse.events.models import AnomalyDetected, CloudEvent
 from factorypulse.stream.processor import DetectedAnomaly, Envelope, MachineInfo, StateSnapshot
@@ -40,8 +42,17 @@ async def load_registry(session: AsyncSession) -> dict[uuid.UUID, MachineInfo]:
     return out
 
 
-async def persist_outputs(session: AsyncSession, anomalies: list[DetectedAnomaly], states: list[StateSnapshot]) -> int:
-    """Write outputs inside the caller's transaction. Returns the number of *new* anomalies."""
+async def persist_outputs(
+    session: AsyncSession,
+    anomalies: list[DetectedAnomaly],
+    states: list[StateSnapshot],
+    *,
+    live: bool = True,
+) -> int:
+    """Write outputs inside the caller's transaction. Returns the number of *new* anomalies.
+
+    Each new anomaly gets an ``anomaly.detect`` span continuing the trace of the reading that triggered it, and
+    its event is published inside that span. ``live=False`` (back-dated simulations) skips the latency metric."""
     by_org_states: dict[uuid.UUID, list[StateSnapshot]] = defaultdict(list)
     by_org_anoms: dict[uuid.UUID, list[DetectedAnomaly]] = defaultdict(list)
     for s in states:
@@ -121,31 +132,54 @@ async def persist_outputs(session: AsyncSession, anomalies: list[DetectedAnomaly
             if inserted is None:
                 continue
             new += 1
-            payload = AnomalyDetected(
-                anomaly_id=a.anomaly_id,
-                machine_id=info.machine_id,
-                line_id=info.line_id,
-                factory_id=info.factory_id,
-                detector=a.detector,
-                anomaly_type=a.anomaly_type,
-                severity=a.severity,
-                sensor_type=a.sensor_type,
-                window_start=a.window_start,
-                window_end=a.window_end,
-                evidence=a.evidence,
-                dedup_key=a.dedup_key,
-                source_enqueued_at=a.source_enqueued_at,
-            )
-            event = CloudEvent.wrap(
-                payload,
-                type="com.factorypulse.anomaly.detected.v1",
-                source=SOURCE,
-                orgid=info.org_id,
-                factoryid=info.factory_id,
-                subject=f"machines/{info.machine_id}",
-                id=a.anomaly_id,
-                idempotencykey=a.dedup_key,
-            )
-            # Ordering key = production line: the correlator sees one line's anomalies in order.
-            await publish(session, "anomalies", event, key=f"line:{info.line_id}")
+            await _publish_anomaly(session, a, live=live)
     return new
+
+
+async def _publish_anomaly(session: AsyncSession, a: DetectedAnomaly, *, live: bool) -> None:
+    info = a.machine
+    attrs = {"anomaly.type": a.anomaly_type.value, "anomaly.severity": a.severity.value, "anomaly.detector": a.detector}
+    with telemetry.span(
+        "anomaly.detect",
+        parent=a.traceparent or False,
+        attributes={
+            **attrs,
+            "factorypulse.org_id": str(info.org_id),
+            "factorypulse.machine_id": str(info.machine_id),
+            "factorypulse.line_id": str(info.line_id),
+            "factorypulse.anomaly_id": str(a.anomaly_id),
+            "anomaly.sensor": a.sensor_type,
+        },
+    ):
+        telemetry.anomalies_detected.add(1, attrs)
+        if live and a.source_enqueued_at is not None:
+            latency = (datetime.now(UTC) - a.source_enqueued_at).total_seconds() * 1000
+            if 0 <= latency < 3_600_000:  # a replay of old events is not a latency measurement
+                telemetry.detection_latency_ms.record(latency, {"anomaly.type": a.anomaly_type.value})
+        payload = AnomalyDetected(
+            anomaly_id=a.anomaly_id,
+            machine_id=info.machine_id,
+            line_id=info.line_id,
+            factory_id=info.factory_id,
+            detector=a.detector,
+            anomaly_type=a.anomaly_type,
+            severity=a.severity,
+            sensor_type=a.sensor_type,
+            window_start=a.window_start,
+            window_end=a.window_end,
+            evidence=a.evidence,
+            dedup_key=a.dedup_key,
+            source_enqueued_at=a.source_enqueued_at,
+        )
+        event = CloudEvent.wrap(
+            payload,
+            type="com.factorypulse.anomaly.detected.v1",
+            source=SOURCE,
+            orgid=info.org_id,
+            factoryid=info.factory_id,
+            subject=f"machines/{info.machine_id}",
+            id=a.anomaly_id,
+            idempotencykey=a.dedup_key,
+        )
+        # Ordering key = production line: the correlator sees one line's anomalies in order.
+        await publish(session, "anomalies", event, key=f"line:{info.line_id}")

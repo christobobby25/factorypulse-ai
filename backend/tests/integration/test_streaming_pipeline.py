@@ -163,11 +163,21 @@ def test_time_series_writes_are_idempotent(
                     await store.write(s, t.messages)
         async with sm() as s, s.begin():
             await s.execute(text("SELECT set_config('app.org_id', :o, true)"), {"o": str(fleet[0].info.org_id)})
-            raw = await store.series(s, machine, "TEMPERATURE", start, start + timedelta(minutes=2), 10)
-            minute = await store.series(s, machine, "TEMPERATURE", start, start + timedelta(minutes=2), 60)
+            org = fleet[0].info.org_id
+            raw = await store.series(s, org, machine, "TEMPERATURE", start, start + timedelta(minutes=2), 10)
+            minute = await store.series(s, org, machine, "TEMPERATURE", start, start + timedelta(minutes=2), 60)
+            health = await store.line_health(s, org, fleet[0].info.line_id, start, start + timedelta(minutes=2))
         assert len(raw) == 12
         assert len(minute) == 2
         assert minute[0].n == 60
+        # Line health from the same rollup: the replay counted nothing twice, availability is exact.
+        mine = next(h for h in health if h.machine_id == machine)
+        msgs = [m for t in ticks for m in t.messages if m.machine_id == machine]
+        assert mine.messages == len(msgs) == 120
+        expected = sum(1 for m in msgs if m.state == "RUNNING") / len(msgs)
+        assert mine.availability == pytest.approx(expected)
+        temps = [r.value for m in msgs for r in m.readings if r.type == "TEMPERATURE" and r.quality.value != "BAD"]
+        assert mine.max_temperature == pytest.approx(max(temps))
         assert abs(minute[0].avg - sum(p.avg * p.n for p in raw[:6]) / 60) < 1e-6
         assert minute[0].max == max(p.max for p in raw[:6])
 
@@ -186,3 +196,12 @@ def test_idle_watermark_only_follows_the_wall_clock_when_live() -> None:
     assert now - timedelta(seconds=6) <= live <= now
     replay = now + timedelta(hours=3)
     assert idle_watermark((replay, seen), had_events=False, now=now) == replay
+
+
+def test_stale_partitions_detects_a_reset_hub() -> None:
+    from factorypulse.stream.runner import stale_partitions
+
+    # Partition 0 was reset (checkpoint far ahead of the newest event); 1 is normal; 2 has no events yet.
+    assert stale_partitions({"0": 79_095, "1": 3_000, "2": 10}, {"0": 2_899, "1": 3_019, "2": -1}) == {"0", "2"}
+    assert stale_partitions({"0": 5}, {"0": 5}) == set()
+    assert stale_partitions({}, {"0": 5}) == set()

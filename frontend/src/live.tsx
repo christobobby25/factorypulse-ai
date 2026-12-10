@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { getToken } from "./api/client";
+import { currentToken } from "./api/client";
 import type { MachineState } from "./api/types";
 import { SseParser } from "./sse";
 
@@ -40,7 +40,7 @@ export function LiveProvider({ token, children }: { token: string | null; childr
         setStatus(attempt === 0 ? "connecting" : "reconnecting");
         try {
           const resp = await fetch("/api/v1/stream", {
-            headers: { Authorization: `Bearer ${getToken() ?? ""}`, Accept: "text/event-stream" },
+            headers: { Authorization: `Bearer ${(await currentToken()) ?? ""}`, Accept: "text/event-stream" },
             signal: abort.signal,
           });
           if (resp.status === 401 || resp.status === 403) {

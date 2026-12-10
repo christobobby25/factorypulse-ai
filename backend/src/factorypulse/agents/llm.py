@@ -10,7 +10,7 @@ import asyncio
 import json
 import logging
 import random
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -110,7 +110,10 @@ class OpenAICompatibleChatModel:
         timeout_s: float = 60.0,
         max_retries: int = 4,
         transport: httpx.AsyncBaseTransport | None = None,
+        token_provider: Callable[[], Awaitable[str]] | None = None,
     ) -> None:
+        # token_provider: keyless Azure OpenAI (Entra bearer token per request, refreshed by the provider).
+        self.token_provider = token_provider
         self.model = model
         self.name = model
         self.max_retries = max_retries
@@ -176,7 +179,8 @@ class OpenAICompatibleChatModel:
     async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
         for attempt in range(self.max_retries + 1):
             try:
-                resp = await self.client.post(self.url, params=self.params, json=body)
+                headers = {"Authorization": f"Bearer {await self.token_provider()}"} if self.token_provider else None
+                resp = await self.client.post(self.url, params=self.params, json=body, headers=headers)
             except httpx.TransportError as exc:
                 error = ModelError(f"transport error: {exc}", retryable=True)
             else:
@@ -255,12 +259,20 @@ def build_model(settings: Settings) -> ChatModel:
     if provider == "azure_openai":
         if not settings.llm_base_url or not settings.llm_model:
             raise ValueError("azure_openai needs FP_LLM_BASE_URL and FP_LLM_MODEL (the deployment name)")
+        token_provider = None
+        if settings.llm_auth == "entra":
+            # Local authentication is disabled on the account (infra/modules/ai): the managed identity holds
+            # "Cognitive Services OpenAI User" instead of a key.
+            from factorypulse.core.azure import COGNITIVE_SCOPE, TokenCache
+
+            token_provider, key = TokenCache(COGNITIVE_SCOPE).aget, None
         return OpenAICompatibleChatModel(
             base_url=settings.llm_base_url,
             model=settings.llm_model,
             api_key=key,
             azure_api_version=settings.llm_api_version,
             timeout_s=settings.llm_timeout_s,
+            token_provider=token_provider,
         )
     base, model = DEFAULTS[provider]
     if provider in ("github", "openai") and not key:

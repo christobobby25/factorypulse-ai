@@ -1,6 +1,6 @@
 # 07 — Azure Infrastructure Plan
 
-Status: **Revised 2026-12-09: zero-cost delivery** ([ADR-0007](../adr/0007-zero-cost-delivery.md)).
+Status: **Revised 2026-12-09: zero-cost delivery** ([ADR-0007](../adr/0007-zero-cost-delivery.md)). **Built at M4 (2026-12-10):** tiers B and C exist in `infra/` and pass `make infra-check`; §9 records what was built and where it differs from the plan, and §10 is the optional tier-B runbook.
 
 ## 0. Cost strategy (read first)
 
@@ -24,21 +24,23 @@ Sections 1–8 below describe **tier C**, the reference architecture. All SKUs, 
 | `staging` | Pre-prod, performance tests | Created on demand for M10 benchmark runs, destroyed after | Same as prod |
 | `prod` | Live demo | Long-lived, minimal SKUs plus private networking | Same |
 
-Terraform layout:
+Terraform layout (as built at M4):
 
 ```
 infra/
-  modules/            network, observability, keyvault, postgres, eventhubs, iothub, adx,
-                      servicebus, storage, containerapps, functions, ai (foundry/openai, search,
-                      content-safety), identity, budgets
-  envs/dev|staging|prod/
-    main.tf           composes modules
-    terraform.tfvars  SKUs, capacity, feature flags
-    backend.tf        azurerm backend (Entra auth, per-env state container)
-  bootstrap/          state storage account, GitHub OIDC app registration + federated credentials
+  bootstrap/          state account (GZRS, Entra-only, versioned, locked), API + SPA app registrations,
+                      GitHub OIDC deployer per environment and a read-only plan identity
+  modules/            network, observability, keyvault, registry, postgres, eventhubs, iothub, adx,
+                      servicebus, storage, containerapps, ai (Foundry/OpenAI, Search, Content Safety),
+                      identity, budget, and platform (composes all of them for one tier-C environment)
+  envs/dev|staging|prod/   tier C: one `platform` module call + terraform.tfvars (SKUs, feature flags)
+  envs/free/          tier B (§10)
+  scripts/            tf.sh (Terraform in Docker), check.sh (fmt, validate, tflint, Checkov),
+                      entra-principals.sql (manual equivalent of `fp-db upgrade-azure`)
+  .tflint.hcl, .checkov.yaml
 ```
 
-Provider: `hashicorp/azurerm` 4.x and `hashicorp/azuread` 3.x (exact pins chosen at M4). `azapi` only where azurerm lacks a resource (e.g. some Foundry project features).
+Pins: Terraform `>= 1.9, < 2.0` (CI uses 1.17.3), `hashicorp/azurerm ~> 4.81`, `hashicorp/azuread ~> 3.10`, `hashicorp/random ~> 3.9`; modules accept `>= 4.81, < 5.0`. Every root commits its `.terraform.lock.hcl`. No `azapi` resource was needed. Functions were dropped from the build (§9).
 
 ## 2. Resource inventory (dev → prod)
 
@@ -73,14 +75,14 @@ User-assigned managed identities, one per workload, with least-privilege data-pl
 
 | Identity | Role assignments |
 |---|---|
-| `id-fp-api` | AcrPull; Key Vault Secrets User; PostgreSQL Entra principal → `fp_app`; ADX database **Viewer** (queries via functions); Service Bus Data Sender (`approval-events`, `action-execution`, `agent-tasks`, `business-events`); Storage Blob Data Reader (`exports`) |
+| `id-fp-api` | AcrPull; Key Vault Secrets User; PostgreSQL Entra principal → `fp_app`; ADX database **Viewer** (queries via functions); Storage Blob Data Reader (`exports`). **No Service Bus role** (as built): the API writes outbox rows in its own transaction and the workers' relays send them (§9) |
 | `id-fp-mcp` | AcrPull; PostgreSQL → `fp_app`; ADX Viewer |
 | `id-fp-stream` | AcrPull; Event Hubs Data Receiver (`telemetry`); Storage Blob Data Contributor (`eh-checkpoints`); Service Bus Data Sender (`anomalies`); PostgreSQL → `fp_ingest` |
 | `id-fp-correlator` | Service Bus Data Receiver (`anomalies`, `business-events`) and Sender (`agent-tasks`); PostgreSQL → `fp_app` |
 | `id-fp-agent` | Service Bus Data Receiver (`agent-tasks`); Cognitive Services OpenAI User; Search Index Data Reader; Cognitive Services User (Content Safety); PostgreSQL → `fp_app`; ADX Viewer |
 | `id-fp-executor` | Service Bus Data Receiver (`action-execution`); PostgreSQL → `fp_app` |
 | `id-fp-func` | Service Bus Data Owner on DLQ triage only; PostgreSQL → `fp_app`; ADX Viewer |
-| `id-fp-sim` | IoT Hub Data Contributor (device registry for sample devices) or device X.509 certs; Event Hubs Data Sender (gateway mode); API client credential for ERP feed |
+| `id-fp-sim` | IoT Hub Registry Contributor (registers its gateway device, then sends with that device's SAS key; tier B); Event Hubs Data Sender (gateway mode, tier C) |
 | ADX cluster system MI | Event Hubs Data Receiver (`telemetry`, cg `adx-ingest`); Storage Blob Data Reader (external tables) |
 | GitHub OIDC (`gh-fp-<env>`) | Federated credential `repo:<owner>/factorypulse-ai:environment:<env>`; Contributor + User Access Administrator **scoped to the env resource group** (with ABAC condition limiting assignable roles); AcrPush |
 
@@ -88,10 +90,10 @@ PostgreSQL local auth (passwords) is **disabled** in all environments. Workloads
 
 ## 5. Observability
 
-* OpenTelemetry SDK in every Python service (`azure-monitor-opentelemetry` distro) and in the browser (App Insights JS SDK, or OTel web), all sending to one App Insights per env.
+* OpenTelemetry SDK in every Python service, all sending to one App Insights per env (`azure-monitor-opentelemetry-exporter`, Entra auth). Locally the same spans go over OTLP to the .NET Aspire dashboard (`docker compose` service `otel`, UI on http://localhost:18888). Browser telemetry is not built yet.
 * `traceparent` is propagated through HTTP, Event Hubs application properties and Service Bus message properties, so one trace links reading → anomaly → incident → agent run → approval → execution.
 * Structured JSON logs with `trace_id`, `org_id`, `service`, `version`; **no PII or prompt text** in logs by default (prompt capture is an opt-in debug flag, redacted).
-* Custom metrics: `fp.telemetry.events_in`, `fp.stream.lag_seconds`, `fp.stream.anomalies`, `fp.detection.latency_ms` (event ts → anomaly published), `fp.agent.runs{status}`, `fp.agent.latency_ms`, `fp.agent.tokens`, `fp.agent.cost_usd`, `fp.approval.time_to_decision_s`, `fp.api.authz_denied`.
+* Custom metrics. Built at M4: `fp.detection.latency_ms` (event ts → anomaly published), `fp.anomalies.detected`, `fp.agent.runs{status}`, `fp.agent.run.duration_ms`, `fp.agent.tokens`, `fp.agent.cost_usd`, `fp.bus.messages`, `fp.actions.executed`. Planned: `fp.telemetry.events_in`, `fp.stream.lag_seconds`, `fp.approval.time_to_decision_s`, `fp.api.authz_denied`.
 * Azure Monitor **Workbooks** (Terraform-managed JSON): Streaming throughput & latency; Agent operations (runs, failures, tokens, cost); API latency & errors; Database performance (Flexible Server metrics + Query Store); Service Bus depth & DLQ.
 * Alerts: stream lag > 60 s, DLQ > 0, agent failure rate > 10 % over 15 min, API 5xx > 2 %, Postgres CPU > 80 %, budget thresholds.
 
@@ -106,18 +108,18 @@ PostgreSQL local auth (passwords) is **disabled** in all environments. Workloads
 | Workflow | Trigger | Jobs |
 |---|---|---|
 | `ci.yml` | PR, push to main | ruff, mypy (strict on `factorypulse`), pytest unit; ESLint, `tsc --noEmit`, Vitest; integration tests with docker compose (Postgres, Event Hubs + Service Bus emulators, Kustainer); migration up/down; RLS coverage; security tests; OpenAPI / JSON Schema drift check |
-| `security.yml` | PR, nightly | CodeQL (Python, TS), `pip-audit`, `npm audit`, Trivy image scan, gitleaks, Checkov/tfsec on `infra/` |
-| `build.yml` | main | Docker buildx multi-arch → GitHub Container Registry (free for public repos), SBOM + provenance attestation |
-| `infra.yml` | PR on `infra/**` | `terraform fmt -check`, `validate`, `tflint`, Checkov (no Azure credentials needed). `plan`/`apply` jobs exist but are disabled until a subscription is configured |
-| `deploy.yml` | manual only (tier B/C), disabled by default | OIDC login, run migration job, `az containerapp update --image …:sha` (revision-based), smoke tests, auto-rollback to previous revision on failure |
-| `evals.yml` | PR touching `agents/` (smoke subset, fake model); manual (full) | Full suite against GitHub Models (free tier, rate-limited) or Azure OpenAI when configured |
-| `smoke.yml` | post-deploy, scheduled hourly in prod | Health, login with a test principal, read endpoints, simulator mini scenario → anomaly → incident visible |
+| `security.yml` (planned, M9) | PR, nightly | CodeQL (Python, TS), `pip-audit`, `npm audit`, Trivy image scan, gitleaks, Checkov/tfsec on `infra/` |
+| `build.yml` ✅ | PR (build + scan), main (push) | amd64 build scanned by Trivy (fixable HIGH/CRITICAL or a secret fails; `trivy-secret.yaml` allows only the published Azurite key), then buildx amd64 + arm64 → GHCR with SBOM, `mode=max` provenance and a signed `attest-build-provenance` attestation |
+| `infra.yml` ✅ | PR / push on `infra/**` | `infra/scripts/check.sh`: `terraform fmt -check`, `init -backend=false` + `validate` for every root, `tflint --recursive` (azurerm ruleset), Checkov. No Azure credentials. Plan/apply live in `deploy.yml` |
+| `deploy.yml` ✅ | manual only, runs only when repo variable `DEPLOY_ENABLED=true` | OIDC login; migrate job with the new image; `terraform apply -var image_tag=<sha>` (state stays the source of truth instead of `az containerapp update`); smoke test (`/healthz`, `/config.js`, `/api/v1/me` → 401); on failure re-apply the previous tag |
+| `evals.yml` (planned, M5) | PR touching `agents/` (smoke subset, fake model); manual (full) | Full suite against GitHub Models (free tier, rate-limited) or Azure OpenAI when configured |
+| `smoke.yml` (planned) | post-deploy, scheduled hourly in prod | Health, login with a test principal, read endpoints, simulator mini scenario → anomaly → incident visible |
 
 Authentication to Azure uses **only** GitHub OIDC (`azure/login` with federated credentials). No client secrets are stored in GitHub.
 
 ## 8. Cost model for tier C (reference only, not incurred)
 
-The rough monthly list prices below assume dev runs ~10 h/day on weekdays, with ADX and Postgres stopped otherwise. **Verify with the Azure Pricing Calculator at M4; actuals will be reported in M10.**
+The rough monthly list prices below assume dev runs ~10 h/day on weekdays, with ADX and Postgres stopped otherwise. They were **not** re-priced at M4: nothing in tier C is deployed (ADR-0007), so the figures stay planning estimates; verify with the Azure Pricing Calculator before any apply.
 
 | Item | Assumption | Est. US$/month |
 |---|---|---|
@@ -134,3 +136,30 @@ The rough monthly list prices below assume dev runs ~10 h/day on weekdays, with 
 | **Total** | | **≈ 300–500** |
 
 The 5k msg/s benchmark needs a **time-boxed** staging deployment (hours, not weeks): ~6–10 Event Hubs TUs, larger ADX, and more stream-processor replicas. It is budgeted and reported separately. As noted in ADR-0005, sending 5k msg/s **through IoT Hub** would need about 2× S3 units (on the order of thousands of US$ per month), which is why the benchmark uses the gateway path.
+
+## 9. As built at M4: differences from the plan
+
+| Area | Plan (§1–§7) | Built | Why |
+|---|---|---|---|
+| Service Bus sends | Each workload sends directly | **Transactional outbox**: `publish()` writes a `bus_messages` row in the caller's transaction (`sb:<destination>`); each worker runs an `OutboxRelay` for the destinations it may send to (`FP_SERVICEBUS_RELAY_DESTINATIONS`, derived from the same grant list as the RBAC assignments) | No lost or phantom events when a DB commit and a send disagree; the API needs no Service Bus role |
+| Service Bus receives | Peek-lock | Session receivers per entity; `processed_messages` makes handling exactly-once; poison messages dead-letter after `max_delivery_count` | Ordered per key (incident, approval) and idempotent |
+| Database auth | Entra only | `FP_DATABASE_AUTH=entra`: engines fetch a token per connection (`core/db.py`); the migrate job runs `fp-db upgrade-azure`, which upgrades the schema and maps each workload identity to `fp_app` / `fp_worker` (`FP_DB_PRINCIPALS`) | Same RLS roles as local; no password anywhere |
+| Deployer rights | Contributor + User Access Administrator | Contributor + **Role Based Access Control Administrator** with a condition limiting the roles it can assign | Narrower than UAA |
+| Functions | Flex Consumption app | Not built; timer jobs run as Container Apps jobs or inside workers | One less runtime; revisit at M9 |
+| Registry | ACR | ACR in tier C; GHCR images when `image_repository` is set (tier B always; `deploy.yml` always) | GHCR is free for public images |
+| ADX | Event Hubs data connection | Schema and stored functions in `backend/src/factorypulse/timeseries/kql/schema.kql`; the app queries only through functions with `declare query_parameters`. Verified against Kustainer in CI only (Kustainer is x86-only) | Parameterised, tenant-filtered queries |
+| Checkov | All checks | 221 passed, 0 failed, 40 skipped. Every skip is inline or in `infra/.checkov.yaml` with its reason (e.g. Premium-only features in dev, CMK not adopted) | Explicit risk acceptance |
+
+## 10. Tier B runbook (optional, free tier)
+
+Nothing here is required for the project; it is the documented path to a live link at US$0. Quotas change, so re-check them first.
+
+**Prerequisites:** an Azure subscription with no paid commitments, a GitHub fork with GHCR images built by `build.yml` (make the packages public), a free Neon project, and optionally a GitHub Models token.
+
+1. **Budget first.** `infra/envs/free` creates a US$1 monthly budget on its resource group; set `budget_contact_emails`. Check the IoT Hub F1 quota (8,000 messages/day: the simulator job sends one line every 5 s for 15 minutes) and the Container Apps monthly grant (the stream processor is the one always-on replica, at 0.25 vCPU).
+2. **Bootstrap** (once, as a subscription Owner, locally): `infra/scripts/tf.sh -chdir=infra/bootstrap init && … apply -var github_repository=<owner>/<repo>`. Copy `terraform output github_variables` into the GitHub environment `free` as variables (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TF_STATE_ACCOUNT`). None are secrets.
+3. **Neon.** Create database `factorypulse` and, in its SQL editor, the roles from `deploy/local/postgres-init.sql` with strong passwords, plus an owner role `fp_owner` that owns the database (migrations run as it). The extensions `ltree`, `pgcrypto` and `btree_gist` are created by the migrations. Put the three URLs (`owner`, `app`, `worker`, with `sslmode=require`) in the environment secret `TF_VAR_DATABASE_URLS` as an HCL/JSON map.
+4. **Optional ADX free cluster.** Create it at dataexplorer.azure.com, run `schema.kql` there as yourself, then grant the workload identities (client ids from `terraform output identities`): `.add database <db> ingestors ('aadapp=<stream client id>;<tenant id>')` and `.add database <db> viewers (…)` for `stream`, `api` and `agent`. Set `adx_cluster_uri` and `adx_database`. Without it, time series stay in Postgres.
+5. **Deploy.** Set repository variable `DEPLOY_ENABLED=true`, `BUDGET_CONTACT_EMAILS` and `BUDGET_START_DATE`, then run **deploy** with environment `free` and a commit SHA built by `build.yml`. The first run applies everything; later runs migrate, roll forward and smoke-test.
+6. **Sign-in.** Tier B ships with `FP_AUTH_MODE=dev` (demo identities). For Entra sign-in set the web app's `FP_AUTH_MODE=entra`, `FP_ENTRA_TENANT_ID`, `FP_ENTRA_CLIENT_ID` (the SPA) and `FP_ENTRA_API_SCOPE` (`api://<api client id>/access_as_user`), set the API's `FP_AUTH_MODE=entra`, `FP_ENTRA_TENANT_ID` and `FP_ENTRA_AUDIENCE` (`api://<api client id>`), and add `https://<web fqdn>/` to the bootstrap variable `web_redirect_uris` (the `factorypulse-web` SPA's redirect URIs). Users must exist in `users` with a role assignment (seed or admin API).
+7. **Tear down** with `terraform destroy` in `infra/envs/free`; the state account in `rg-fp-tfstate` costs cents per month and can be deleted with the bootstrap root (remove its management lock first).

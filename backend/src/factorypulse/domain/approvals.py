@@ -14,12 +14,14 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
+from opentelemetry.trace import SpanKind
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from factorypulse.authz.engine import ActorType
 from factorypulse.bus.postgres import publish
+from factorypulse.core import telemetry
 from factorypulse.core.errors import (
     ConflictError,
     ForbiddenError,
@@ -255,6 +257,8 @@ async def create_request(
         evidence=evidence or [],
         expires_at=datetime.now(UTC) + spec.expiry,
         idempotency_key=idempotency_key,
+        # Execution continues this trace (the agent run's, or the requesting user's) after the decision.
+        traceparent=telemetry.current_traceparent(),
     )
     ctx.session.add(row)
     try:
@@ -488,6 +492,28 @@ async def list_approvals(
 # ------------------------------------------------------------------ decide / cancel / retry
 
 
+async def _dispatch_execution(ctx: Ctx, row: ApprovalRequest) -> None:
+    """Queue execution as a continuation of the request's trace, linked to the decision's own trace.
+
+    The trace that produced the proposal (reading → anomaly → incident → agent run → proposal) is the one an
+    operator follows, so execution joins it; the approver's HTTP request is attached as a span link, which is how
+    the human decision shows up without merging two unrelated request traces."""
+    with telemetry.span(
+        "approval.dispatch",
+        parent=row.traceparent or True,
+        kind=SpanKind.PRODUCER,
+        links=telemetry.link_to_current({"factorypulse.link": "approval.decision"}),
+        attributes={
+            "factorypulse.approval_request_id": str(row.id),
+            "factorypulse.action_type": row.action_type,
+            "factorypulse.org_id": str(row.organization_id),
+        },
+    ):
+        await publish(
+            ctx.session, "action-execution", _execution_message(row, row.execution_attempts), key=f"approval:{row.id}"
+        )
+
+
 def _execution_message(row: ApprovalRequest, attempt: int) -> CloudEvent:
     key = f"approval:{row.id}:execute"
     return CloudEvent.wrap(
@@ -586,9 +612,7 @@ async def decide(ctx: Ctx, approval_id: uuid.UUID, data: DecisionIn, if_match: i
         key=f"approval:{row.id}",
     )
     if row.status == "APPROVED":
-        await publish(
-            ctx.session, "action-execution", _execution_message(row, row.execution_attempts), key=f"approval:{row.id}"
-        )
+        await _dispatch_execution(ctx, row)
     return await _detail(ctx, row)
 
 
@@ -622,7 +646,5 @@ async def retry_execution(ctx: Ctx, approval_id: uuid.UUID, if_match: int) -> Ap
     row.updated_at = datetime.now(UTC)
     await ctx.session.flush()
     await audit.record(ctx, "approval.retry_execution", "approval_request", row.id)
-    await publish(
-        ctx.session, "action-execution", _execution_message(row, row.execution_attempts), key=f"approval:{row.id}"
-    )
+    await _dispatch_execution(ctx, row)
     return await _detail(ctx, row)

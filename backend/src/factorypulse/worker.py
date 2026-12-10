@@ -20,9 +20,10 @@ import signal
 
 from factorypulse.actions.executor import ExecutorService
 from factorypulse.agents.runner import AgentRunner
-from factorypulse.bus.postgres import PgConsumer
+from factorypulse.bus import make_consumer, run_relay
 from factorypulse.core.config import get_settings
 from factorypulse.core.logging import configure_logging
+from factorypulse.core.telemetry import configure_from_settings, shutdown
 from factorypulse.incidents.correlator import QUEUE, handle_anomaly
 from factorypulse.stream.runner import StreamProcessorService, TimeSeriesSinkService, worker_sessionmaker
 
@@ -43,12 +44,15 @@ async def _main(kinds: list[str], from_beginning: bool) -> None:
         tasks.append(StreamProcessorService(settings, starting_position=position).run(stop))
     if "ts-sink" in kinds:
         tasks.append(TimeSeriesSinkService(settings, starting_position=position).run(stop))
+    sm = worker_sessionmaker(settings)
     if "correlator" in kinds:
-        tasks.append(PgConsumer(worker_sessionmaker(settings), QUEUE, handle_anomaly).run(stop))
+        tasks.append(make_consumer(settings, sm, QUEUE, handle_anomaly).run(stop))
     if "agent" in kinds:
         tasks.append(AgentRunner(settings).run(stop))
     if "executor" in kinds:
-        tasks.append(ExecutorService(worker_sessionmaker(settings)).run(stop))
+        tasks.append(ExecutorService(sm, settings).run(stop))
+    # Service Bus mode: forward this service's outbox rows (a no-op on the Postgres bus).
+    tasks.append(run_relay(settings, sm, stop))
     await asyncio.gather(*tasks)
 
 
@@ -60,9 +64,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--from-beginning", action="store_true")
     args = parser.parse_args(argv)
     settings = get_settings()
-    configure_logging(f"factorypulse-{args.kind}", settings.log_level)
+    service = f"factorypulse-{args.kind}"
+    configure_logging(service, settings.log_level)
+    configure_from_settings(settings, service)
     kinds = list(KINDS) if args.kind == "all" else [args.kind]
-    asyncio.run(_main(kinds, args.from_beginning))
+    try:
+        asyncio.run(_main(kinds, args.from_beginning))
+    finally:
+        shutdown()
     return 0
 
 

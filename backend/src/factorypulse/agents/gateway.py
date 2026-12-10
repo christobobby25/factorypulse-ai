@@ -26,6 +26,7 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 from factorypulse.agents.llm import ToolCall, ToolSchema
 from factorypulse.agents.recorder import StepRecorder
 from factorypulse.authz.engine import Principal
+from factorypulse.core import telemetry
 from factorypulse.core.db import Database
 from factorypulse.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationProblem
 from factorypulse.domain.context import Ctx
@@ -111,6 +112,20 @@ class ToolGateway:
 
     async def call(self, call: ToolCall) -> dict[str, Any]:
         """Run one tool call; returns the tool message payload ``{"ref", "data" | "error"}``."""
+        with telemetry.span(
+            f"execute_tool {call.name}",
+            attributes={
+                "gen_ai.operation.name": "execute_tool",
+                "gen_ai.tool.name": call.name,
+                "gen_ai.tool.call.id": call.id,
+            },
+        ) as span:
+            payload = await self._call(call)
+            if "error" in payload:
+                telemetry.mark_error(span, str(payload["error"]))
+            return payload
+
+    async def _call(self, call: ToolCall) -> dict[str, Any]:
         started = time.monotonic()
         seq = self.recorder.next_seq()
         ref = f"T{seq}"

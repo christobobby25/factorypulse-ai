@@ -2231,6 +2231,53 @@
         "title": "LineCreate",
         "type": "object"
       },
+      "LineHealthOut": {
+        "properties": {
+          "availability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean availability of machines that reported in the period",
+            "title": "Availability"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "line_id": {
+            "format": "uuid",
+            "title": "Line Id",
+            "type": "string"
+          },
+          "machines": {
+            "items": {
+              "$ref": "#/components/schemas/MachineHealthOut"
+            },
+            "title": "Machines",
+            "type": "array"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line_id",
+          "start",
+          "end",
+          "availability",
+          "machines"
+        ],
+        "title": "LineHealthOut",
+        "type": "object"
+      },
       "LineOut": {
         "properties": {
           "archived_at": {
@@ -2452,6 +2499,105 @@
           "line_position"
         ],
         "title": "MachineCreate",
+        "type": "object"
+      },
+      "MachineHealthOut": {
+        "properties": {
+          "anomalies": {
+            "description": "Anomalies detected in the period",
+            "title": "Anomalies",
+            "type": "integer"
+          },
+          "asset_tag": {
+            "title": "Asset Tag",
+            "type": "string"
+          },
+          "availability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of messages in the period reporting RUNNING",
+            "title": "Availability"
+          },
+          "health_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current health score (live)",
+            "title": "Health Score"
+          },
+          "machine_id": {
+            "format": "uuid",
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "max_temperature": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Temperature"
+          },
+          "max_vibration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Vibration"
+          },
+          "messages": {
+            "description": "Telemetry messages in the period",
+            "title": "Messages",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current state (live), not over the period",
+            "title": "State"
+          }
+        },
+        "required": [
+          "machine_id",
+          "asset_tag",
+          "name",
+          "state",
+          "health_score",
+          "messages",
+          "availability",
+          "max_temperature",
+          "max_vibration",
+          "anomalies"
+        ],
+        "title": "MachineHealthOut",
         "type": "object"
       },
       "MachineModelCreate": {
@@ -7798,6 +7944,89 @@
         "summary": "Update a line",
         "tags": [
           "assets"
+        ]
+      }
+    },
+    "/api/v1/lines/{line_id}/health": {
+      "get": {
+        "description": "Per-machine availability (share of messages RUNNING), sensor extremes and anomaly counts over a period\n(default: the last 24 hours), with each machine's live state.",
+        "operationId": "get_line_health_api_v1_lines__line_id__health_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LineHealthOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Line Health",
+        "tags": [
+          "telemetry"
         ]
       }
     },

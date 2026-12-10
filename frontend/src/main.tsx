@@ -26,7 +26,8 @@ const queryClient = new QueryClient({
 });
 
 function Authed({ children }: { children: ReactNode }) {
-  const { token, me, loading } = useSession();
+  const { token, me, loading, ready } = useSession();
+  if (!ready) return <Loading label="Signing in…" />;
   if (!token) return <Navigate to="/login" replace />;
   if (loading || !me) return <Loading label="Signing in…" />;
   return <LiveProvider token={token}>{children}</LiveProvider>;

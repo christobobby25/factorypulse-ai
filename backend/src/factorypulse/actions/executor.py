@@ -21,7 +21,10 @@ from typing import Any
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from factorypulse.bus import Consumer, make_consumer
 from factorypulse.bus.postgres import PgConsumer, PoisonMessageError, publish
+from factorypulse.core import telemetry
+from factorypulse.core.config import Settings
 from factorypulse.db.models import ApprovalRequest, Incident, Machine, MachineShutdown
 from factorypulse.domain.approvals import ShutdownPayload, WorkOrderPayload
 from factorypulse.domain.maintenance import insert_work_order
@@ -196,13 +199,22 @@ async def handle_execute(session: AsyncSession, event: CloudEvent) -> None:
     handler = HANDLERS.get(req.action_type)
     if handler is None:
         raise PoisonMessageError(f"no executor for {req.action_type}")
-    try:
-        async with session.begin_nested():
-            ref = await handler(session, req)
-    except ExecutionError as exc:
-        await _settle(session, req, "EXECUTION_FAILED", {"error": str(exc)}, None, str(exc))
-        return
-    await _settle(session, req, "EXECUTED", {"result_ref": ref}, ref, None)
+    with telemetry.span(
+        f"action.execute {req.action_type}",
+        attributes={"factorypulse.approval_request_id": str(req.id), "factorypulse.action_type": req.action_type},
+    ) as span:
+        try:
+            async with session.begin_nested():
+                ref = await handler(session, req)
+        except ExecutionError as exc:
+            telemetry.mark_error(span, str(exc))
+            telemetry.actions_executed.add(1, {"action_type": req.action_type, "outcome": "EXECUTION_FAILED"})
+            await _settle(session, req, "EXECUTION_FAILED", {"error": str(exc)}, None, str(exc))
+            return
+        for k, v in ref.items():
+            span.set_attribute(f"factorypulse.result.{k}", v)
+        telemetry.actions_executed.add(1, {"action_type": req.action_type, "outcome": "EXECUTED"})
+        await _settle(session, req, "EXECUTED", {"result_ref": ref}, ref, None)
 
 
 async def on_dead(session: AsyncSession, event: CloudEvent, error: str) -> None:
@@ -223,9 +235,13 @@ async def expire_approvals(sessionmaker: async_sessionmaker[AsyncSession]) -> in
 
 
 class ExecutorService:
-    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession], settings: Settings | None = None) -> None:
         self.sessionmaker = sessionmaker
-        self.consumer = PgConsumer(sessionmaker, QUEUE, handle_execute, on_dead=on_dead)
+        self.consumer: Consumer = (
+            make_consumer(settings, sessionmaker, QUEUE, handle_execute, on_dead=on_dead)
+            if settings is not None
+            else PgConsumer(sessionmaker, QUEUE, handle_execute, on_dead=on_dead)
+        )
 
     async def _expiry_loop(self, stop: asyncio.Event) -> None:
         while not stop.is_set():

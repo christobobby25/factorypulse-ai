@@ -97,6 +97,8 @@ class DetectedAnomaly:
     evidence: dict[str, Any]
     dedup_key: str
     source_enqueued_at: datetime | None
+    # W3C traceparent of the reading that completed the detection; the anomaly's span continues that trace.
+    traceparent: str | None = None
 
 
 @dataclass

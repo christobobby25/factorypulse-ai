@@ -59,7 +59,7 @@ Routes are flat with parent ids in the body or query (rather than nested paths),
 | `GET /machine-states?factory_id&line_id&state&max_health` | `telemetry:read` | Live state of every machine in scope (health score, active anomalies, last readings). Cursor-paginated |
 | `GET /machines/{id}/state` | `telemetry:read` | From `machine_state` |
 | `GET /machines/{id}/telemetry?sensor_type&from&to&bin_seconds` | `telemetry:read` | Bins of avg/min/max/count. `bin_seconds` ≥ 60 reads the per-minute rollup, smaller bins read raw readings. Auto bin ≤ 720 points; max 10k points; range ≤ 31 days. Executives: ≥ 60 s only (403 otherwise; an auto bin is raised to 60 s) |
-| `GET /lines/{id}/health?from&to` | `telemetry:read` | *M4 (ADX `LineHealth`)* |
+| `GET /lines/{id}/health?from&to` | `telemetry:read` | M4. Default period: last 24 h. Per machine: live `state` and `health_score`, plus over the period `messages`, `availability` (share RUNNING), `max_temperature`, `max_vibration`, `anomalies`; line-level mean `availability`. Served by the `TimeSeriesStore` (`ts_minute` in Postgres, the `LineHealth` function in ADX). 404 outside scope |
 | `GET /anomalies?factory_id&line_id&machine_id&incident_id&status&min_severity&anomaly_type&since` | `anomaly:read` | Newest first (keyset cursor on `window_start, id`) |
 | `GET /anomalies/{id}` · `POST /anomalies/{id}/acknowledge` | `anomaly:read` · `anomaly:update` | Acknowledge is idempotent and audited |
 | `GET /incidents?factory_id&line_id&status&open_only&min_severity` | `incident:read` | Factory-wide incidents (e.g. outages) are visible to users scoped below that factory |

@@ -12,6 +12,7 @@ from factorypulse.auth.tokens import TokenValidator
 from factorypulse.core.db import Database
 from factorypulse.core.errors import PreconditionRequiredError, UnauthorizedError, ValidationProblem
 from factorypulse.core.logging import org_id_var, request_id_var, user_id_var
+from factorypulse.core.telemetry import current_trace_id
 from factorypulse.domain.context import Ctx, load_principal
 
 bearer = HTTPBearer(auto_error=False, description="Entra ID (or local dev issuer) access token")
@@ -38,7 +39,13 @@ async def get_ctx(
         # Context vars set here do not flow back to the HTTP middleware (separate task); request.state does.
         request.state.org_id = str(principal.org_id)
         request.state.user_id = str(principal.user_id)
-        yield Ctx(db=db, session=session, principal=principal, request_id=request_id_var.get())
+        yield Ctx(
+            db=db,
+            session=session,
+            principal=principal,
+            request_id=request_id_var.get(),
+            trace_id=current_trace_id(),
+        )
 
 
 CtxDep = Annotated[Ctx, Depends(get_ctx)]

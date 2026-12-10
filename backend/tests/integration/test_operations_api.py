@@ -253,3 +253,46 @@ def test_incident_lifecycle(
         "SELECT count(*) FROM audit_events WHERE action = 'incident.update' AND resource_id = %s", (incident["id"],)
     ).fetchone()
     assert audited == (2,)
+
+
+# ------------------------------------------------------------------ line health
+
+
+def test_line_health_reports_availability_extremes_and_anomalies(
+    client: Any, auth: Callable[..., dict[str, str]], world: dict[str, Any]
+) -> None:
+    params = {"from": START.isoformat(), "to": (START + timedelta(minutes=5)).isoformat()}
+    r = client.get(f"{API}/lines/{world['tech_line']}/health", headers=auth("maintenance_technician"), params=params)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["machines"]) == 10
+    by_id = {m["machine_id"]: m for m in body["machines"]}
+    target = by_id[str(world["target"])]
+    healthy = [m for k, m in by_id.items() if k != str(world["target"])]
+    assert target["messages"] == 240  # 4 minutes at one message a second
+    assert target["state"] == "FAULT" and target["anomalies"] >= 1
+    # Failed 60 s in: roughly a quarter of its messages are RUNNING; the rest of the line ran normally.
+    assert target["availability"] < 0.5
+    assert all(m["availability"] > 0.5 and m["anomalies"] == 0 for m in healthy)
+    assert target["max_temperature"] is not None and target["max_vibration"] is not None
+    assert body["availability"] == pytest.approx(
+        sum(m["availability"] for m in body["machines"]) / len(body["machines"])
+    )
+
+
+def test_line_health_authorization(client: Any, auth: Callable[..., dict[str, str]], world: dict[str, Any]) -> None:
+    line = world["tech_line"]
+    other_line = next(
+        str(m.info.line_id) for m in world["fleet"] if m.info.machine_id == world["same_factory_other_line"]
+    )
+    # Aggregates only, so executives (telemetry:read restricted to aggregates) may read it.
+    assert client.get(f"{API}/lines/{line}/health", headers=auth("executive")).status_code == 200
+    # Supply chain: no telemetry:read -> 403. Technician outside their line, or another tenant: 404.
+    assert client.get(f"{API}/lines/{line}/health", headers=auth("supply_chain_manager")).status_code == 403
+    assert client.get(f"{API}/lines/{other_line}/health", headers=auth("maintenance_technician")).status_code == 404
+    assert (
+        client.get(f"{API}/lines/{line}/health", headers=auth("org_admin", org="borealis-components")).status_code
+        == 404
+    )
+    bad = client.get(f"{API}/lines/{line}/health", headers=auth("org_admin"), params={"from": "2026-10-01T06:00:00"})
+    assert bad.status_code == 422  # timestamps must carry a timezone

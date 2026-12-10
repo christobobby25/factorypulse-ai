@@ -15,6 +15,7 @@ from factorypulse.domain.operations import (
     IncidentOut,
     IncidentStatus,
     IncidentUpdate,
+    LineHealthOut,
     MachineStateOut,
     TelemetryOut,
 )
@@ -63,6 +64,18 @@ async def list_machine_states(
 @router.get("/machines/{machine_id}/state", response_model=MachineStateOut, tags=["telemetry"])
 async def get_machine_state(ctx: CtxDep, machine_id: uuid.UUID) -> Any:
     return await svc.get_machine_state(ctx, machine_id)
+
+
+@router.get("/lines/{line_id}/health", response_model=LineHealthOut, tags=["telemetry"])
+async def get_line_health(
+    ctx: CtxDep,
+    line_id: uuid.UUID,
+    start: Annotated[datetime | None, Query(alias="from")] = None,
+    end: Annotated[datetime | None, Query(alias="to")] = None,
+) -> Any:
+    """Per-machine availability (share of messages RUNNING), sensor extremes and anomaly counts over a period
+    (default: the last 24 hours), with each machine's live state."""
+    return await svc.line_health(ctx, line_id, start=start, end=end)
 
 
 @router.get("/machines/{machine_id}/telemetry", response_model=TelemetryOut, tags=["telemetry"])

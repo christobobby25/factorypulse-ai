@@ -1,6 +1,6 @@
 # FactoryPulse AI: local developer commands (requires Docker and uv).
 .PHONY: help up down db migrate seed reseed api test test-unit lint typecheck check stack logs streaming workers sim smoke \
-	agents demo web web-check e2e openapi
+	agents demo web web-check e2e openapi infra-check
 
 BACKEND := cd backend &&
 
@@ -77,4 +77,7 @@ openapi:         ## Regenerate contracts/openapi.json and the web app's API type
 	$(BACKEND) uv run fp-openapi
 	cd frontend && npm run gen:api
 
-check: lint typecheck test web-check  ## Everything CI runs (except e2e)
+infra-check:     ## Terraform fmt/validate, tflint and Checkov in Docker (never touches Azure)
+	infra/scripts/check.sh
+
+check: lint typecheck test web-check  ## Everything CI runs (except e2e and infra-check)

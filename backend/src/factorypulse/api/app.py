@@ -28,7 +28,7 @@ from factorypulse.core.db import Database
 from factorypulse.core.errors import install_problem_handlers
 from factorypulse.core.ids import uuid7
 from factorypulse.core.logging import configure_logging, org_id_var, request_id_var, user_id_var
-from factorypulse.core.telemetry import configure_tracing
+from factorypulse.core.telemetry import configure_from_settings, instrument_app
 
 log = logging.getLogger("factorypulse.api")
 API_PREFIX = "/api/v1"
@@ -115,7 +115,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if dev_issuer is not None:
         app.include_router(dev_auth.router, prefix=API_PREFIX)
 
-    configure_tracing(app, settings.service_name, settings.otel_exporter_otlp_endpoint)
+    configure_from_settings(settings)
+    instrument_app(app)
     return app
 
 

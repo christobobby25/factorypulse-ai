@@ -33,7 +33,9 @@ from factorypulse.agents.pricing import cost_usd
 from factorypulse.agents.recorder import StepRecorder
 from factorypulse.agents.service import create_run, org_budgets, tokens_today
 from factorypulse.authz.engine import ActorType, Assignment, Principal
+from factorypulse.bus import make_consumer
 from factorypulse.bus.postgres import PgConsumer, PoisonMessageError, publish
+from factorypulse.core import telemetry
 from factorypulse.core.config import Settings
 from factorypulse.core.db import Database
 from factorypulse.events.models import AgentRunCompleted, AgentTaskRequested, CloudEvent
@@ -108,7 +110,7 @@ class AgentRunner:
         self.model = model or build_model(settings)
         self.provider = settings.llm_provider if model is None else "test"
         self.concurrency = concurrency
-        self.consumer = PgConsumer(self.db.sessionmaker, QUEUE, handle_task)
+        self.consumer = make_consumer(settings, self.db.sessionmaker, QUEUE, handle_task)
 
     async def close(self) -> None:
         await self.db.dispose()
@@ -141,7 +143,8 @@ class AgentRunner:
         return True
 
     async def drain(self, max_runs: int = 100) -> int:
-        """Tests and batch jobs: create runs from queued tasks, then execute every runnable run."""
+        """Tests and batch jobs (Postgres bus): create runs from queued tasks, then execute every runnable run."""
+        assert isinstance(self.consumer, PgConsumer)
         await self.consumer.drain()
         n = 0
         while n < max_runs and await self.run_one():
@@ -259,6 +262,22 @@ class AgentRunner:
         run = await self._load(org_id, run_id)
         if run is None or run["status"] != "RUNNING":
             return
+        # Continue the trace of whatever created the run (incident → agent task, or the API request).
+        with telemetry.span(
+            f"agent.run {run['def_key']}",
+            parent=run.get("traceparent") or False,
+            attributes={
+                "gen_ai.operation.name": "invoke_agent",
+                "gen_ai.agent.name": run["def_key"],
+                "gen_ai.agent.id": str(run_id),
+                "factorypulse.org_id": str(org_id),
+                "factorypulse.incident_id": str(run["incident_id"]) if run["incident_id"] else None,
+                "factorypulse.agent_run.attempt": attempt,
+            },
+        ):
+            await self._execute(run, run_id, org_id, attempt)
+
+    async def _execute(self, run: dict[str, Any], run_id: uuid.UUID, org_id: uuid.UUID, attempt: int) -> None:
         spec = AGENTS.get(run["def_key"])
         if spec is None or spec.version != run["def_version"]:
             await self._finish(
@@ -279,7 +298,7 @@ class AgentRunner:
             attempt=attempt,
             initiating_user_id=run["initiated_by_user_id"],
             incident_id=run["incident_id"],
-            trace_id=run["trace_id"],
+            trace_id=telemetry.current_trace_id() or run["trace_id"],
         )
         gateway = ToolGateway(ctx, TOOLSETS[spec.agent_key], recorder)
         budgets_cache: dict[str, int] = {}
@@ -359,7 +378,8 @@ class AgentRunner:
                         UPDATE agent_runs SET status = :status, output = CAST(:output AS jsonb), error = :error,
                             ended_at = now(), lease_expires_at = NULL, updated_at = now(), version = version + 1
                         WHERE id = :id AND status = 'RUNNING'
-                        RETURNING agent_key, incident_id, prompt_tokens, completion_tokens, cost_usd
+                        RETURNING agent_key, incident_id, prompt_tokens, completion_tokens, cost_usd,
+                            EXTRACT(EPOCH FROM (ended_at - coalesce(started_at, queued_at))) * 1000 AS duration_ms
                     """),
                     {
                         "status": status,
@@ -371,6 +391,23 @@ class AgentRunner:
             ).first()
             if row is None:
                 return
+            labels = {"gen_ai.agent.name": row.agent_key, "status": status}
+            telemetry.agent_runs.add(1, labels)
+            telemetry.agent_run_duration_ms.record(float(row.duration_ms or 0), labels)
+            # The Azure Monitor alert on failed runs (infra/modules/observability) queries this message.
+            log.info(
+                "agent run finished",
+                extra={
+                    "run_id": str(run_id),
+                    "agent_key": row.agent_key,
+                    "status": status,
+                    "prompt_tokens": row.prompt_tokens,
+                    "completion_tokens": row.completion_tokens,
+                    "cost_usd": float(row.cost_usd),
+                    "duration_ms": round(float(row.duration_ms or 0)),
+                    "error": error,
+                },
+            )
             await session.execute(
                 text("""INSERT INTO audit_events (organization_id, actor_type, actor_id, action, resource_type,
                             resource_id, outcome, details)

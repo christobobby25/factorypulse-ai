@@ -1,0 +1,25 @@
+# Checkov policy for infra/ (run: make infra-check). Checks skipped here apply everywhere; each has a reason.
+# Contextual exceptions are inline (#checkov:skip=...) next to the resource they concern.
+framework:
+  - terraform
+compact: true
+quiet: true
+skip-check:
+  # Customer-managed keys. Platform-managed keys plus infrastructure (double) encryption where offered. CMK adds a
+  # key lifecycle and Key Vault availability dependency; it is a documented prod hardening option (doc 07 §5).
+  - CKV2_AZURE_1   # storage CMK
+  - CKV2_AZURE_11  # ADX CMK
+  - CKV2_AZURE_22  # Cognitive Services CMK
+  - CKV_AZURE_201  # Service Bus CMK
+  - CKV_AZURE_199  # Service Bus double encryption (requires CMK)
+  # Single-region design (doc 07 §6: DR is redeploy + backups). No geo-replicated or zone-redundant registry.
+  - CKV_AZURE_165
+  - CKV_AZURE_233
+  # Registry image scanning and quarantine require Defender for Containers (billed). Images are scanned with
+  # Trivy in build.yml before they are pushed.
+  - CKV_AZURE_163
+  - CKV_AZURE_166
+  # Classic Storage Analytics logging. Blob logs go to Log Analytics through diagnostic settings instead, and no
+  # queue service is used.
+  - CKV2_AZURE_21
+  - CKV_AZURE_33

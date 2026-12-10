@@ -2,7 +2,7 @@
 
 A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
 
-> **Status: Milestone 3 (first demo: agent → approval → execution → UI) complete** ([M3 validation](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+> **Status: Milestone 4 (infrastructure as code, end-to-end tracing) complete** ([M4 validation](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
 
 ## Design package
 
@@ -51,7 +51,7 @@ Requirements: Docker, [uv](https://docs.astral.sh/uv/), make; Node.js 22+ for th
 
 ```bash
 make up          # start Postgres, apply migrations, seed demo tenants, run the API on :8000
-make test        # 327 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix, SoD, agents), streaming e2e
+make test        # 361 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix, SoD, agents), streaming e2e
 make web         # web app with hot reload on :5173 (proxies the API on :8000)
 make check       # lint + strict type check + tests + web checks (what CI runs, except e2e)
 make help        # all commands
@@ -88,6 +88,18 @@ docker compose up -d --build                       # everything in containers, w
 
 Detection on synthetic ground truth: 150/150 injected faults found with 0 false positives over 35 seeded runs. Live latency from telemetry enqueue to anomaly is about 40 ms (p50). See [M2 validation](docs/validation/M2.md) for the method and its caveats.
 
+### Tracing: one trace from reading to execution
+
+`docker compose up -d` also starts the .NET Aspire dashboard. Open <http://localhost:18888>, run `make demo`, and the trace (simulator → stream processor → correlator → agent run with each model call and tool call; after approval, the executor) appears under **Traces**; `fp-demo` prints its `trace_id`. Processes started on the host (`make workers`, `uv run …`) export to it when `FP_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:18890` is set. See [M4 validation](docs/validation/M4.md).
+
+### Infrastructure (validated, not deployed)
+
+```bash
+make infra-check   # terraform fmt + validate (every root), tflint, Checkov; all in Docker, no Azure account needed
+```
+
+`infra/` holds the full Azure reference architecture (tier C: `envs/dev|staging|prod`) and a free-tier configuration (tier B: `envs/free`), with a bootstrap root for state and GitHub OIDC. Nothing is applied by default; [doc 07 §10](docs/architecture/07-azure-infrastructure.md) is the optional free-tier runbook and `deploy.yml` only runs when the repository enables it.
+
 ## Repository layout
 
 ```
@@ -100,5 +112,6 @@ schemas/            Event contracts as JSON Schema (generated: `fp-schemas expor
 docs/architecture/  Design package (01–08)
 docs/adr/           Architecture decision records
 docs/validation/    Per-milestone validation records
-.github/workflows/  CI
+.github/workflows/  ci (tests, Kustainer, e2e), infra (Terraform checks), build (images), deploy (manual, off by default)
+infra/              Terraform: bootstrap, modules, envs/dev|staging|prod (tier C), envs/free (tier B), scripts
 ```

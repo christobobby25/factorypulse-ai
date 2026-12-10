@@ -24,6 +24,7 @@ from factorypulse.agents.findings import check_evidence
 from factorypulse.agents.gateway import ToolGateway
 from factorypulse.agents.llm import ChatModel, ChatResponse, Message, ModelError, ToolCall, Usage, assistant_message
 from factorypulse.agents.recorder import StepRecorder
+from factorypulse.core import telemetry
 
 
 class AgentState(TypedDict, total=False):
@@ -65,13 +66,31 @@ def build_graph(
                 {"role": "user", "content": "Step limit reached. Give your final findings now as JSON; no more tools."}
             )
         started = time.monotonic()
+        model_name = getattr(model, "name", "?")
         try:
-            response: ChatResponse = await model.complete(
-                messages,
-                [] if force else tools,
-                response_schema=schema if force else None,
-                max_tokens=max_output_tokens,
-            )
+            with telemetry.span(
+                f"chat {model_name}",
+                attributes={
+                    "gen_ai.operation.name": "chat",
+                    "gen_ai.request.model": model_name,
+                    "gen_ai.request.max_tokens": max_output_tokens,
+                },
+            ) as span:
+                response: ChatResponse = await model.complete(
+                    messages,
+                    [] if force else tools,
+                    response_schema=schema if force else None,
+                    max_tokens=max_output_tokens,
+                )
+                cost = pricing(response.model, response.usage)
+                span.set_attribute("gen_ai.response.model", response.model or model_name)
+                span.set_attribute("gen_ai.usage.input_tokens", response.usage.prompt_tokens)
+                span.set_attribute("gen_ai.usage.output_tokens", response.usage.completion_tokens)
+                span.set_attribute("factorypulse.cost_usd", cost)
+            labels = {"gen_ai.request.model": response.model or model_name}
+            telemetry.agent_tokens.add(response.usage.prompt_tokens, {**labels, "gen_ai.token.type": "input"})
+            telemetry.agent_tokens.add(response.usage.completion_tokens, {**labels, "gen_ai.token.type": "output"})
+            telemetry.agent_cost_usd.add(cost, labels)
         except ModelError as exc:
             await recorder.model_step(
                 model=getattr(model, "name", "?"),
@@ -87,7 +106,7 @@ def build_graph(
             model=response.model or getattr(model, "name", "?"),
             prompt_tokens=response.usage.prompt_tokens,
             completion_tokens=response.usage.completion_tokens,
-            cost_usd=pricing(response.model, response.usage),
+            cost_usd=cost,
             latency_ms=int((time.monotonic() - started) * 1000),
             summary={
                 "tool_calls": [c.name for c in response.tool_calls],

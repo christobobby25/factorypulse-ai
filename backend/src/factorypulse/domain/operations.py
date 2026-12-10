@@ -16,11 +16,13 @@ import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from functools import lru_cache
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import Select, and_, func, or_, select
 
+from factorypulse.core.config import get_settings
 from factorypulse.core.errors import (
     ConflictError,
     ForbiddenError,
@@ -35,12 +37,17 @@ from factorypulse.domain.assets import _load as load_asset
 from factorypulse.domain.common import MAX_LIMIT, require, scope_filter
 from factorypulse.domain.context import Ctx
 from factorypulse.events.models import AnomalyType, Severity
-from factorypulse.timeseries.store import MAX_POINTS, PostgresTimeSeriesStore, SeriesPoint
+from factorypulse.timeseries.store import MAX_POINTS, SeriesPoint, TimeSeriesStore, build_store
 
 SENSOR_TYPES = ("TEMPERATURE", "VIBRATION", "PRESSURE", "RPM", "POWER")
 MAX_RANGE = timedelta(days=31)
 AGGREGATE_MIN_BIN_S = 60
-store = PostgresTimeSeriesStore()
+
+
+@lru_cache
+def store() -> TimeSeriesStore:
+    """The configured time-series backend (FP_TIMESERIES_BACKEND): Postgres locally, ADX in tier C."""
+    return build_store(get_settings())
 
 
 # ------------------------------------------------------------------ schemas
@@ -68,6 +75,27 @@ class SeriesPointOut(BaseModel):
     min: float
     max: float
     n: int
+
+
+class MachineHealthOut(BaseModel):
+    machine_id: uuid.UUID
+    asset_tag: str
+    name: str
+    state: str | None = Field(description="Current state (live), not over the period")
+    health_score: float | None = Field(description="Current health score (live)")
+    messages: int = Field(description="Telemetry messages in the period")
+    availability: float | None = Field(description="Share of messages in the period reporting RUNNING")
+    max_temperature: float | None
+    max_vibration: float | None
+    anomalies: int = Field(description="Anomalies detected in the period")
+
+
+class LineHealthOut(BaseModel):
+    line_id: uuid.UUID
+    start: datetime
+    end: datetime
+    availability: float | None = Field(description="Mean availability of machines that reported in the period")
+    machines: list[MachineHealthOut]
 
 
 class TelemetryOut(BaseModel):
@@ -296,7 +324,9 @@ async def telemetry_series(
             raise ForbiddenError(f"Your role may read telemetry in bins of at least {AGGREGATE_MIN_BIN_S} seconds")
     if span / bin_s > MAX_POINTS:
         raise ValidationProblem(f"At most {MAX_POINTS} points per request: widen bin_seconds or narrow the range")
-    points: list[SeriesPoint] = await store.series(ctx.session, machine_id, sensor_type, start, end, bin_s)
+    points: list[SeriesPoint] = await store().series(
+        ctx.session, ctx.org_id, machine_id, sensor_type, start, end, bin_s
+    )
     return TelemetryOut(
         machine_id=machine_id,
         sensor_type=sensor_type,
@@ -304,6 +334,68 @@ async def telemetry_series(
         end=end,
         bin_seconds=bin_s,
         points=[SeriesPointOut(ts=p.ts, avg=p.avg, min=p.min, max=p.max, n=p.n) for p in points],
+    )
+
+
+async def line_health(ctx: Ctx, line_id: uuid.UUID, *, start: datetime | None, end: datetime | None) -> LineHealthOut:
+    """Availability and sensor extremes per machine over a period (default: the last 24 hours), from the
+    time-series store, joined with live state and the period's anomaly counts from Postgres."""
+    line = await load_asset(ctx, KINDS["line"], line_id)
+    await require(ctx, "telemetry:read", line.scope_path, "line", line_id)  # aggregates: allowed for executives
+    end = end or datetime.now(UTC)
+    start = start or end - timedelta(hours=24)
+    if start.tzinfo is None or end.tzinfo is None:
+        raise ValidationProblem("from and to must include a timezone")
+    if end <= start:
+        raise ValidationProblem("to must be after from")
+    if end - start > MAX_RANGE:
+        raise ValidationProblem(f"The time range may not exceed {MAX_RANGE.days} days")
+    stats = {h.machine_id: h for h in await store().line_health(ctx.session, ctx.org_id, line_id, start, end)}
+    machines = (
+        await ctx.session.execute(
+            select(Machine, MachineState)
+            .outerjoin(MachineState, MachineState.machine_id == Machine.id)
+            .where(Machine.line_id == line_id)
+            .order_by(Machine.asset_tag)
+        )
+    ).all()
+    counts = dict(
+        (
+            await ctx.session.execute(
+                select(MachineAnomaly.machine_id, func.count())
+                .where(
+                    MachineAnomaly.line_id == line_id,
+                    MachineAnomaly.window_end >= start,
+                    MachineAnomaly.window_start < end,
+                )
+                .group_by(MachineAnomaly.machine_id)
+            )
+        ).all()
+    )
+    out = []
+    for machine, state in machines:
+        h = stats.get(machine.id)
+        out.append(
+            MachineHealthOut(
+                machine_id=machine.id,
+                asset_tag=machine.asset_tag,
+                name=machine.name,
+                state=state.state if state else None,
+                health_score=state.health_score if state else None,
+                messages=h.messages if h else 0,
+                availability=h.availability if h else None,
+                max_temperature=h.max_temperature if h else None,
+                max_vibration=h.max_vibration if h else None,
+                anomalies=int(counts.get(machine.id, 0)),
+            )
+        )
+    known = [m.availability for m in out if m.availability is not None]
+    return LineHealthOut(
+        line_id=line_id,
+        start=start,
+        end=end,
+        availability=sum(known) / len(known) if known else None,
+        machines=out,
     )
 
 

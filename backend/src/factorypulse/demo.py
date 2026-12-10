@@ -24,9 +24,11 @@ import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import Connection, create_engine, text
+from sqlalchemy import Connection, text
 
 from factorypulse.core.config import Environment, get_settings
+from factorypulse.core.db import make_sync_engine
+from factorypulse.core.telemetry import configure_from_settings, shutdown, trace_id_of
 from factorypulse.simulator.fleet import load_fleet
 from factorypulse.simulator.inprocess import simulate
 from factorypulse.simulator.scenarios import Injection, Kind
@@ -80,7 +82,7 @@ def incident(kind: Kind, org_slug: str, machine_tag: str | None) -> dict[str, An
     settings = get_settings()
     if settings.environment not in (Environment.LOCAL, Environment.TEST):
         raise SystemExit("fp-demo only runs in local or test environments")
-    engine = create_engine(settings.database_owner_url)
+    engine = make_sync_engine(settings.database_owner_url, settings)
     with engine.begin() as conn:
         row = conn.execute(
             text("""SELECT o.id AS org, ra.scope_id AS line FROM role_assignments ra
@@ -136,7 +138,7 @@ def incident(kind: Kind, org_slug: str, machine_tag: str | None) -> dict[str, An
             await sm.kw["bind"].dispose()
 
     asyncio.run(run())
-    engine = create_engine(settings.database_owner_url)
+    engine = make_sync_engine(settings.database_owner_url, settings)
     with engine.connect() as conn:
         inc = conn.execute(
             text("""SELECT id, title, severity, status, last_agent_task_at IS NOT NULL AS agent_requested
@@ -144,6 +146,16 @@ def incident(kind: Kind, org_slug: str, machine_tag: str | None) -> dict[str, An
                     ORDER BY created_at DESC LIMIT 1"""),
             {"m": target.info.machine_id, "t": started},
         ).first()
+        # The trace that continues through the agent, the approval and the execution (open it in the dashboard).
+        trace_id = None
+        if inc is not None:
+            tp = conn.execute(
+                text("""SELECT envelope->>'traceparent' FROM bus_messages
+                        WHERE queue = 'agent-tasks' AND envelope->'data'->>'incident_id' = :i
+                        ORDER BY seq DESC LIMIT 1"""),
+                {"i": str(inc.id)},
+            ).scalar()
+            trace_id = trace_id_of(tp)
     engine.dispose()
     if inc is None:
         raise SystemExit("the scenario raised no new incident; check the stream processor thresholds")
@@ -153,6 +165,7 @@ def incident(kind: Kind, org_slug: str, machine_tag: str | None) -> dict[str, An
         "severity": inc.severity,
         "status": inc.status,
         "agent_requested": inc.agent_requested,
+        "trace_id": trace_id,
         "machine_id": str(target.info.machine_id),
         "asset_tag": target.asset_tag,
         "reset": reset,
@@ -167,7 +180,11 @@ def main(argv: list[str] | None = None) -> int:
     inc.add_argument("--org", default="acme-precision")
     inc.add_argument("--machine", help="asset tag on the demo line (default: the first one free to run a scenario)")
     args = parser.parse_args(argv)
-    result = incident(Kind(args.kind), args.org, args.machine)
+    configure_from_settings(get_settings(), "factorypulse-demo")
+    try:
+        result = incident(Kind(args.kind), args.org, args.machine)
+    finally:
+        shutdown()
     json.dump(result, sys.stdout)
     sys.stdout.write("\n")
     return 0

@@ -22,3 +22,6 @@ dist/
 .terraform/
 *.tfstate
 *.tfstate.*
+.cache/
+# Tier-B secrets live in a git-ignored tfvars file
+infra/envs/free/terraform.tfvars

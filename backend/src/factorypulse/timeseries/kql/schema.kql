@@ -1,0 +1,52 @@
+// FactoryPulse ADX schema (doc 02 §8). Applied by Terraform (azurerm_kusto_script) in Azure and by the adapter's
+// `ensure_schema()` against Kustainer in CI. Every command is idempotent (create-merge / create-or-alter).
+
+// Landing table for the Event Hubs data connection: one row per telemetry message.
+.create-merge table TelemetryRaw (Message: dynamic)
+
+.create-or-alter table TelemetryRaw ingestion json mapping "TelemetryRawMapping" '[{"column":"Message","path":"$","datatype":"dynamic"}]'
+
+// One row per reading, the shape every query uses.
+.create-merge table Readings (OrgId: guid, FactoryId: guid, LineId: guid, MachineId: guid, Seq: long, Ts: datetime, State: string, SensorId: guid, SensorType: string, Value: real, Quality: string)
+
+.create-or-alter function with (folder = "ingest", docstring = "Expand TelemetryRaw messages into Readings") ExpandTelemetry() {
+    TelemetryRaw
+    | mv-expand Reading = Message.readings
+    | project OrgId = toguid(Message.org_id), FactoryId = toguid(Message.factory_id), LineId = toguid(Message.line_id),
+              MachineId = toguid(Message.machine_id), Seq = tolong(Message.seq), Ts = todatetime(Message.ts),
+              State = tostring(Message.state), SensorId = toguid(Reading.sensor_id), SensorType = tostring(Reading.type),
+              Value = toreal(Reading.value), Quality = tostring(Reading.quality)
+}
+
+.alter table Readings policy update @'[{"IsEnabled": true, "Source": "TelemetryRaw", "Query": "ExpandTelemetry()", "IsTransactional": true}]'
+
+// Duplicates (at-least-once delivery) are removed at query time: the latest ingestion of (MachineId, Seq, SensorId)
+// wins. (A materialized view over this is the scale-up option.)
+.create-or-alter function with (folder = "query", docstring = "Readings without delivery duplicates") DedupedReadings() {
+    Readings
+    | summarize arg_max(ingestion_time(), *) by MachineId, Seq, SensorId
+}
+
+// Binned series for one machine and sensor (API: GET /machines/{id}/telemetry).
+.create-or-alter function with (folder = "query", docstring = "Binned telemetry for one machine and sensor") MachineSeries(org: guid, machine: guid, sensor: string, from_ts: datetime, to_ts: datetime, bin_s: int) {
+    DedupedReadings()
+    | where OrgId == org and MachineId == machine and SensorType == sensor and Ts >= from_ts and Ts < to_ts
+    | where Quality != "BAD"
+    | summarize avg_value = avg(Value), min_value = min(Value), max_value = max(Value), n = count() by bin_ts = bin(Ts, bin_s * 1s)
+    | order by bin_ts asc
+}
+
+// Line health over a period (API: GET /lines/{id}/health): share of time RUNNING per machine, and per-sensor
+// extremes. Machines are counted from their own message stream.
+.create-or-alter function with (folder = "query", docstring = "Availability and sensor extremes per machine on a line") LineHealth(org: guid, line: guid, from_ts: datetime, to_ts: datetime) {
+    DedupedReadings()
+    | where OrgId == org and LineId == line and Ts >= from_ts and Ts < to_ts
+    | summarize messages = dcount(Seq), running = dcountif(Seq, State == "RUNNING"), faults = dcountif(Seq, State == "FAULT"),
+                max_temperature = maxif(Value, SensorType == "TEMPERATURE"), max_vibration = maxif(Value, SensorType == "VIBRATION")
+                by MachineId
+    | extend availability = iff(messages == 0, real(null), todouble(running) / messages)
+    | order by availability asc
+}
+
+.alter-merge table Readings policy retention softdelete = 365d recoverability = enabled
+.alter table TelemetryRaw policy retention softdelete = 2d

@@ -9,6 +9,8 @@ Semantics mirror the Service Bus features the design relies on:
 * **Retries + dead-lettering:** exponential backoff; after ``max_attempts`` (or on a poison message) → DEAD.
 * **Transactional outbox:** ``publish`` writes in the caller's transaction, so a message exists iff the
   business change committed.
+* **Trace propagation:** ``publish`` stamps the CloudEvent ``traceparent`` with a producer span; the consumer
+  continues that trace in a consumer span around the handler, so a chain of handlers forms one trace.
 
 Handlers run inside the same transaction that claims and completes the message, so their database effects
 happen exactly once per message.
@@ -24,10 +26,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from opentelemetry.trace import SpanKind
 from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from factorypulse.core import telemetry
+from factorypulse.core.config import get_settings
 from factorypulse.core.db import set_tenant_context
 from factorypulse.events.models import CloudEvent
 
@@ -52,12 +57,39 @@ async def publish(
     session: AsyncSession, destination: str, event: CloudEvent, *, key: str, max_attempts: int = 5
 ) -> int:
     """Publish within the caller's transaction. Returns the number of queue rows written (0 = duplicate)."""
-    if destination in TOPICS:
-        queues: tuple[str, ...] = TOPICS[destination]
-    elif destination in QUEUES:
-        queues = (destination,)
-    else:
+    if destination not in TOPICS and destination not in QUEUES:
         raise ValueError(f"unknown topic or queue {destination!r}")
+    if get_settings().event_bus == "servicebus":
+        # One outbox row per destination; the relay forwards it and Service Bus fans topics out.
+        queues: tuple[str, ...] = (f"sb:{destination}",)
+    else:
+        queues = TOPICS.get(destination, (destination,))
+    with telemetry.span(
+        f"publish {destination}",
+        kind=SpanKind.PRODUCER,
+        attributes=_span_attributes(destination, event, key),
+    ):
+        if event.traceparent is None:
+            event = event.model_copy(update={"traceparent": telemetry.current_traceparent()})
+        return await _insert(session, queues, event, key, max_attempts)
+
+
+def _span_attributes(destination: str, event: CloudEvent, key: str | None = None) -> dict[str, str]:
+    attrs = {
+        "messaging.system": "factorypulse.pgbus",
+        "messaging.destination.name": destination,
+        "messaging.message.id": str(event.id),
+        "cloudevents.event_type": event.type,
+        "factorypulse.org_id": str(event.orgid),
+    }
+    if key:
+        attrs["messaging.message.conversation_id"] = key  # the ordering (session) key
+    return attrs
+
+
+async def _insert(
+    session: AsyncSession, queues: tuple[str, ...], event: CloudEvent, key: str, max_attempts: int
+) -> int:
     written = 0
     for queue in queues:
         result = await session.execute(
@@ -135,9 +167,23 @@ class PgConsumer:
             event: CloudEvent | None = None
             try:
                 event = CloudEvent.model_validate(envelope)
-                async with session.begin_nested():  # handler effects roll back alone on failure
-                    await set_tenant_context(session, org_id=event.orgid, actor_type="SYSTEM")
-                    await self.handler(session, event)
+                with telemetry.span(
+                    f"process {self.queue}",
+                    parent=event.traceparent or False,
+                    kind=SpanKind.CONSUMER,
+                    attributes={
+                        **_span_attributes(self.queue, event),
+                        "messaging.operation.type": "process",
+                        "messaging.message.delivery_attempt": attempts + 1,
+                    },
+                ) as span:
+                    try:
+                        async with session.begin_nested():  # handler effects roll back alone on failure
+                            await set_tenant_context(session, org_id=event.orgid, actor_type="SYSTEM")
+                            await self.handler(session, event)
+                    except Exception as exc:
+                        telemetry.mark_error(span, f"{type(exc).__name__}: {exc}")
+                        raise
             except (ValidationError, PoisonMessageError) as exc:
                 poison, error = True, f"{type(exc).__name__}: {exc}"[:2000]
             except Exception as exc:
@@ -152,6 +198,7 @@ class PgConsumer:
                     {"seq": seq},
                 )
                 self.stats.processed += 1
+                telemetry.bus_processed.add(1, {"queue": self.queue, "outcome": "done"})
             elif poison or attempts + 1 >= max_attempts:
                 await session.execute(
                     text(
@@ -161,6 +208,7 @@ class PgConsumer:
                     {"seq": seq, "err": error},
                 )
                 self.stats.dead_lettered += 1
+                telemetry.bus_processed.add(1, {"queue": self.queue, "outcome": "dead"})
                 log.error("message dead-lettered", extra={"queue": self.queue, "seq": seq, "error": error})
                 if self.on_dead is not None and event is not None:
                     # Lets the owner of the message record the failure (e.g. approval → EXECUTION_FAILED).
@@ -181,6 +229,7 @@ class PgConsumer:
                     {"seq": seq, "err": error, "delay": delay},
                 )
                 self.stats.retried += 1
+                telemetry.bus_processed.add(1, {"queue": self.queue, "outcome": "retry"})
             return True
 
     async def drain(self, max_messages: int = 10_000) -> int:

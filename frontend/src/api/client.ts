@@ -11,6 +11,16 @@ export function setToken(token: string | null): void {
   else sessionStorage.removeItem(TOKEN_KEY);
 }
 
+let tokenSource: (() => Promise<string | null>) | null = null;
+/** Entra mode supplies tokens from MSAL (renewed silently); development mode keeps one in session storage. */
+export function setTokenSource(fn: (() => Promise<string | null>) | null): void {
+  tokenSource = fn;
+}
+
+export async function currentToken(): Promise<string | null> {
+  return tokenSource ? tokenSource() : getToken();
+}
+
 export class ApiError extends Error {
   constructor(readonly problem: Problem) {
     super(problem.detail ?? problem.title);
@@ -46,7 +56,7 @@ export async function request<T>(path: string, opts: ApiOptions = {}): Promise<A
     if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
   }
   const headers: Record<string, string> = { Accept: "application/json" };
-  const token = getToken();
+  const token = await currentToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.ifMatch) headers["If-Match"] = opts.ifMatch;

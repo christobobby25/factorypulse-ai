@@ -10,10 +10,11 @@ import argparse
 import sys
 import time
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 
 from factorypulse.authz.sync import sync_catalog
 from factorypulse.core.config import Environment, get_settings
+from factorypulse.core.db import make_sync_engine
 from factorypulse.seed.generator import PROFILES, reset_database, seed_database, write_demo_users
 
 
@@ -28,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     settings = get_settings()
-    engine = create_engine(settings.database_owner_url)
+    engine = make_sync_engine(settings.database_owner_url, settings)
     with engine.begin() as conn:
         if args.command == "sync-catalog":
             sync_catalog(conn)

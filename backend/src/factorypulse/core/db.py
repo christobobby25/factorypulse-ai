@@ -10,18 +10,48 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import Engine, create_engine, event, func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from factorypulse.core.config import Settings
 
+_pg_token: Any = None
+
+
+def _use_entra_token(engine: Engine) -> None:
+    """Azure Database for PostgreSQL with Entra auth: the URL carries the identity name as user and no password;
+    each new connection gets a current access token as its password (tokens last about an hour; pooled
+    connections stay valid after their token expires)."""
+    global _pg_token
+    if _pg_token is None:
+        from factorypulse.core.azure import POSTGRES_SCOPE, TokenCache
+
+        _pg_token = TokenCache(POSTGRES_SCOPE)
+
+    @event.listens_for(engine, "do_connect")
+    def _provide_token(dialect: Any, conn_rec: Any, cargs: Any, cparams: dict[str, Any]) -> None:
+        cparams["password"] = _pg_token.get()
+
+
+def make_async_engine(url: str, settings: Settings, **kwargs: Any) -> AsyncEngine:
+    engine = create_async_engine(url, pool_pre_ping=True, **kwargs)
+    if settings.database_auth == "entra":
+        _use_entra_token(engine.sync_engine)
+    return engine
+
+
+def make_sync_engine(url: str, settings: Settings, **kwargs: Any) -> Engine:
+    engine = create_engine(url, **kwargs)
+    if settings.database_auth == "entra":
+        _use_entra_token(engine)
+    return engine
+
 
 class Database:
     def __init__(self, settings: Settings) -> None:
-        self.engine: AsyncEngine = create_async_engine(
-            settings.database_url, pool_size=settings.db_pool_size, pool_pre_ping=True
-        )
+        self.engine: AsyncEngine = make_async_engine(settings.database_url, settings, pool_size=settings.db_pool_size)
         self.sessionmaker = async_sessionmaker(self.engine, expire_on_commit=False)
 
     async def dispose(self) -> None:

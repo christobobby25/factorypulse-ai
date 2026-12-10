@@ -1,0 +1,32 @@
+name: infra
+
+# Static validation of the Terraform (ADR-0007: written and validated, not applied). No Azure credentials are
+# used; plan/apply live in deploy.yml, which is manual and disabled by default.
+on:
+  pull_request:
+    paths: ["infra/**", "backend/src/factorypulse/timeseries/kql/**", ".github/workflows/infra.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/**", "backend/src/factorypulse/timeseries/kql/**", ".github/workflows/infra.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Terraform providers and tflint plugins
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: infra-${{ hashFiles('infra/**/.terraform.lock.hcl', 'infra/.tflint.hcl') }}
+      - name: fmt, validate, tflint, Checkov
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # tflint plugin download (rate limit)
+        run: infra/scripts/check.sh

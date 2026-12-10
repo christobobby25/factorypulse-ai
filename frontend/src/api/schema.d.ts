@@ -478,6 +478,27 @@ export interface paths {
         patch: operations["update_line"];
         trace?: never;
     };
+    "/api/v1/lines/{line_id}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Line Health
+         * @description Per-machine availability (share of messages RUNNING), sensor extremes and anomaly counts over a period
+         *     (default: the last 24 hours), with each machine's live state.
+         */
+        get: operations["get_line_health_api_v1_lines__line_id__health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/machine-models": {
         parameters: {
             query?: never;
@@ -1679,6 +1700,31 @@ export interface components {
             /** Target Units Per Hour */
             target_units_per_hour: number;
         };
+        /** LineHealthOut */
+        LineHealthOut: {
+            /**
+             * Availability
+             * @description Mean availability of machines that reported in the period
+             */
+            availability: number | null;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /** Machines */
+            machines: components["schemas"]["MachineHealthOut"][];
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
         /** LineOut */
         LineOut: {
             /** Archived At */
@@ -1756,6 +1802,47 @@ export interface components {
             name: string;
             /** Notes */
             notes?: string | null;
+        };
+        /** MachineHealthOut */
+        MachineHealthOut: {
+            /**
+             * Anomalies
+             * @description Anomalies detected in the period
+             */
+            anomalies: number;
+            /** Asset Tag */
+            asset_tag: string;
+            /**
+             * Availability
+             * @description Share of messages in the period reporting RUNNING
+             */
+            availability: number | null;
+            /**
+             * Health Score
+             * @description Current health score (live)
+             */
+            health_score: number | null;
+            /**
+             * Machine Id
+             * Format: uuid
+             */
+            machine_id: string;
+            /** Max Temperature */
+            max_temperature: number | null;
+            /** Max Vibration */
+            max_vibration: number | null;
+            /**
+             * Messages
+             * @description Telemetry messages in the period
+             */
+            messages: number;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @description Current state (live), not over the period
+             */
+            state: string | null;
         };
         /** MachineModelCreate */
         MachineModelCreate: {
@@ -3825,6 +3912,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_line_health_api_v1_lines__line_id__health_get: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineHealthOut"];
                 };
             };
             /** @description Validation Error */

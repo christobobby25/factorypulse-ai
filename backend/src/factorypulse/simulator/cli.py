@@ -20,15 +20,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import yaml
-from sqlalchemy import create_engine
 
 from factorypulse.core.config import get_settings
+from factorypulse.core.db import make_sync_engine
+from factorypulse.core.telemetry import configure_from_settings, shutdown
 from factorypulse.events.models import MachineTelemetry
 from factorypulse.simulator.engine import Simulator
 from factorypulse.simulator.evaluate import run_evaluation
 from factorypulse.simulator.fleet import MachineSpec, load_fleet, synthetic_fleet
 from factorypulse.simulator.scenarios import from_spec, ground_truth, preset
-from factorypulse.simulator.transports import EventHubTransport, JsonLinesTransport, Transport
+from factorypulse.simulator.transports import EventHubTransport, IoTHubTransport, JsonLinesTransport, Transport
 
 PRESETS = [
     "healthy",
@@ -44,7 +45,7 @@ PRESETS = [
 def _fleet(args: argparse.Namespace) -> list[MachineSpec]:
     if args.synthetic:
         return synthetic_fleet()
-    engine = create_engine(get_settings().database_owner_url)
+    engine = make_sync_engine(get_settings().database_owner_url, get_settings())
     with engine.connect() as conn:
         fleet = load_fleet(conn, org_slug=args.org, factory_code=args.factory, line_limit=args.lines)
     if not fleet:
@@ -73,11 +74,15 @@ async def _run(args: argparse.Namespace) -> None:
             json.dumps({"seed": args.seed, "start": start.isoformat(), "labels": labels}, indent=2)
         )
     settings = get_settings()
-    transport: Transport = (
-        EventHubTransport(settings.eventhub_connection_string, settings.eventhub_name, max_events_per_s=args.max_rate)
-        if args.transport == "eventhubs"
-        else JsonLinesTransport(args.out)
-    )
+    transport: Transport
+    if args.transport == "eventhubs":
+        transport = EventHubTransport(settings, max_events_per_s=args.max_rate)
+    elif args.transport == "iothub":
+        if not settings.iothub_hostname:
+            raise SystemExit("--transport iothub needs FP_IOTHUB_HOSTNAME")
+        transport = IoTHubTransport(settings.iothub_hostname)
+    else:
+        transport = JsonLinesTransport(args.out)
     sim = Simulator(fleet, seed=args.seed, start=start, interval_s=args.interval, injections=injections)
     print(
         f"simulating {len(fleet)} machines from {start.isoformat()} for {args.duration}s "
@@ -152,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--speed", type=float, default=1.0, help="time multiplier; 0 = as fast as possible")
     run.add_argument("--linger", type=float, default=1.0, help="max seconds to buffer before sending")
     run.add_argument("--max-rate", type=float, default=800, help="Event Hubs events/s cap (0 = none)")
-    run.add_argument("--transport", choices=["eventhubs", "jsonl"], default="eventhubs")
+    run.add_argument("--transport", choices=["eventhubs", "iothub", "jsonl"], default="eventhubs")
     run.add_argument("--out", type=Path, help="JSON Lines output file (default stdout)")
     run.add_argument("--ground-truth", help="write ground-truth labels to this JSON file")
 
@@ -165,7 +170,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "scenarios":
         print("\n".join(PRESETS))
     elif args.command == "run":
-        asyncio.run(_run(args))
+        configure_from_settings(get_settings(), "factorypulse-simulator")
+        try:
+            asyncio.run(_run(args))
+        finally:
+            shutdown()
     else:
         _evaluate(args)
     return 0

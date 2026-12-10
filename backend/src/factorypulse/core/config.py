@@ -33,6 +33,17 @@ class Settings(BaseSettings):
     db_pool_size: int = 10
     # Background workers (stream processor, ts sink, correlator) connect as fp_worker.
     worker_database_url: str = "postgresql+psycopg://fp_worker_login:fp_worker_dev@localhost:5432/factorypulse"
+    # password: credentials in the URL (local, tier B). entra: the URL names the managed identity and the
+    # password is an Entra token fetched at connect time (Azure Database for PostgreSQL, tier C).
+    database_auth: Literal["password", "entra"] = "password"
+
+    # Event bus (ADR-0007): postgres = outbox + SKIP LOCKED queues; servicebus = the same outbox relayed to Azure
+    # Service Bus (FP_SERVICEBUS_NAMESPACE, Entra auth).
+    event_bus: Literal["postgres", "servicebus"] = "postgres"
+    servicebus_namespace: str | None = None  # <name>.servicebus.windows.net
+    servicebus_max_delivery: int = 5  # must match the entities' max_delivery_count (infra/modules/servicebus)
+    # Outbox destinations this service forwards; it must hold the Data Sender role on each (Terraform sets both).
+    servicebus_relay_destinations: list[str] = Field(default_factory=list)
 
     # Streaming. Local defaults target the Event Hubs emulator + Azurite from docker-compose.yml.
     eventhub_connection_string: str = (
@@ -46,8 +57,22 @@ class Settings(BaseSettings):
         "BlobEndpoint=http://localhost:10000/devstoreaccount1;"
     )
     checkpoint_container: str = "eh-checkpoints"
+    # Azure with Entra auth instead of connection strings: the namespace FQDN and the blob endpoint.
+    eventhub_namespace: str | None = None  # <name>.servicebus.windows.net
+    checkpoint_storage_url: str | None = None  # https://<account>.blob.core.windows.net/
+    # Tier B: simulated devices send to IoT Hub (fp-sim --transport iothub), readers use its built-in endpoint.
+    iothub_hostname: str | None = None
 
-    # Token validation. With dev auth enabled, the API trusts its own local issuer.
+    # Time series (ADR-0007): postgres (ts_readings / ts_minute) or Azure Data Explorer.
+    timeseries_backend: Literal["postgres", "adx"] = "postgres"
+    adx_cluster_uri: str | None = None
+    adx_database: str = "telemetry"
+
+    # Token validation. auth_mode=entra derives issuer, JWKS and audience from the tenant (infra/bootstrap outputs);
+    # auth_mode=dev trusts the API's own local issuer (dev_auth_enabled).
+    auth_mode: Literal["dev", "entra"] = "dev"
+    entra_tenant_id: str | None = None
+    entra_audience: str | None = None  # api://<api app client id>
     auth_issuer: str = "https://dev-issuer.factorypulse.local"
     auth_audience: str = "api://factorypulse-api"
     auth_jwks_url: str | None = None  # e.g. https://login.microsoftonline.com/<tenant>/discovery/v2.0/keys
@@ -63,13 +88,32 @@ class Settings(BaseSettings):
     llm_model: str | None = None  # model (or Azure deployment) for every deployment class in M3
     llm_api_version: str = "2024-10-21"  # Azure OpenAI only
     llm_timeout_s: float = 60.0
+    llm_auth: Literal["key", "entra"] = "key"  # entra: Azure OpenAI with the workload's managed identity
     agent_lease_s: int = 300
 
+    # Telemetry (core/telemetry.py). OTLP for the local Aspire dashboard; Azure Monitor in Container Apps.
     otel_exporter_otlp_endpoint: str | None = None
+    otel_sample_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
+    applicationinsights_connection_string: str | None = Field(
+        default=None, validation_alias="APPLICATIONINSIGHTS_CONNECTION_STRING"
+    )
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
 
     @model_validator(mode="after")
     def _guard_dev_auth(self) -> Settings:
+        if self.auth_mode == "entra":
+            if not self.entra_tenant_id or not self.entra_audience:
+                raise ValueError("FP_AUTH_MODE=entra needs FP_ENTRA_TENANT_ID and FP_ENTRA_AUDIENCE")
+            if self.dev_auth_enabled:
+                raise ValueError("FP_AUTH_MODE=entra requires FP_DEV_AUTH_ENABLED=false")
+            authority = f"https://login.microsoftonline.com/{self.entra_tenant_id}"
+            self.auth_issuer = f"{authority}/v2.0"
+            self.auth_jwks_url = f"{authority}/discovery/v2.0/keys"
+            self.auth_audience = self.entra_audience
+        if self.event_bus == "servicebus" and not self.servicebus_namespace:
+            raise ValueError("FP_EVENT_BUS=servicebus needs FP_SERVICEBUS_NAMESPACE")
+        if self.timeseries_backend == "adx" and not self.adx_cluster_uri:
+            raise ValueError("FP_TIMESERIES_BACKEND=adx needs FP_ADX_CLUSTER_URI")
         if self.dev_auth_enabled and self.environment in (Environment.STAGING, Environment.PRODUCTION):
             raise ValueError("dev auth must never be enabled in staging or production")
         if not self.dev_auth_enabled and not self.auth_jwks_url:
