@@ -140,6 +140,7 @@ async def list_incidents(
     status: IncidentStatus | None = None,
     open_only: bool = False,
     min_severity: Severity | None = None,
+    category: Literal["EQUIPMENT", "QUALITY", "SUPPLY", "PRODUCTION"] | None = None,
     cursor: str | None = None,
     limit: Limit = 50,
 ) -> Any:
@@ -150,6 +151,7 @@ async def list_incidents(
         status=status,
         open_only=open_only,
         min_severity=min_severity,
+        category=category,
         cursor=cursor,
         limit=limit,
     )

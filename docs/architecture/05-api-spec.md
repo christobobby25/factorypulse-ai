@@ -62,10 +62,10 @@ Routes are flat with parent ids in the body or query (rather than nested paths),
 | `GET /lines/{id}/health?from&to` | `telemetry:read` | M4. Default period: last 24 h. Per machine: live `state` and `health_score`, plus over the period `messages`, `availability` (share RUNNING), `max_temperature`, `max_vibration`, `anomalies`; line-level mean `availability`. Served by the `TimeSeriesStore` (`ts_minute` in Postgres, the `LineHealth` function in ADX). 404 outside scope |
 | `GET /anomalies?factory_id&line_id&machine_id&incident_id&status&min_severity&anomaly_type&since` | `anomaly:read` | Newest first (keyset cursor on `window_start, id`) |
 | `GET /anomalies/{id}` · `POST /anomalies/{id}/acknowledge` | `anomaly:read` · `anomaly:update` | Acknowledge is idempotent and audited |
-| `GET /incidents?factory_id&line_id&status&open_only&min_severity` | `incident:read` | Factory-wide incidents (e.g. outages) are visible to users scoped below that factory |
-| `GET /incidents/{id}` | `incident:read` | Returns `ETag`; includes linked anomalies (those the caller may read). Runs, approvals and work orders: list endpoints with `incident_id` |
+| `GET /incidents?factory_id&line_id&status&open_only&min_severity&category` | `incident:read` | Factory-wide incidents (e.g. outages, stock-out risk) are visible to users scoped below that factory. `category`: `EQUIPMENT` (telemetry) or `QUALITY`/`SUPPLY`/`PRODUCTION` (business rules, M5) |
+| `GET /incidents/{id}` | `incident:read` | Returns `ETag`; includes linked anomalies (those the caller may read) and, for business incidents, `details` (the rule's evidence: defect mix, lot and supplier, or at-risk items). Runs, approvals and work orders: list endpoints with `incident_id` |
 | `PATCH /incidents/{id}` `{status?, resolution_note?}` | `incident:update` | `If-Match` required. `OPEN · INVESTIGATING · MITIGATING · RESOLVED`; resolving requires a note; resolved incidents are closed (409). Audited |
-| `POST /incidents/{id}/investigate` | `agent_run:execute` | `202` + run. Queues a maintenance run for the incident (budget-checked; idempotent per incident per 15-min bucket) |
+| `POST /incidents/{id}/investigate` | `agent_run:execute` | `202` + run. Queues a maintenance run for the incident (budget-checked; idempotent per incident per 15-min bucket). `409` for non-`EQUIPMENT` incidents until the domain agents arrive (M6) |
 
 ### 2.4 Production and quality
 
@@ -73,11 +73,13 @@ Routes are flat with parent ids in the body or query (rather than nested paths),
 |---|---|
 | `GET/POST /production-orders` · `GET/PATCH /production-orders/{id}` | `production_order:*` |
 | `GET /production-orders/{id}/batches` · `GET /batches/{id}` | `production_order:read` |
-| `GET /production-metrics?line_id&factory_id&granularity&from&to` | `production_metric:read` |
+| `GET /production-metrics?line_id&factory_id&from&to` | `production_metric:read` |
 | `GET /production-metrics/summary?group_by=factory\|line` | `production_metric:read` |
 | `POST /schedule-changes` (creates an approval request) | `approval_request:create` + `production_schedule:read` |
 | `GET/POST /quality-inspections` · `GET /quality-inspections/{id}` | `quality_inspection:*` |
 | `GET/POST /defects` · `GET /defects/{id}` · `GET /defects/pareto?from&to&group_by` | `defect:*` |
+
+As built (M5): metrics are hourly rows written by the correlator's rollup timer (`HOUR` granularity only so far); `group_by` for the Pareto is `defect_code`, `category`, `machine`, `lot`, `supplier` or `line`, with shares of all defect units. `POST /schedule-changes` always returns `201` + the approval request (never changes the order directly); a change that ends after the due date or moves line escalates to factory scope and needs a Plant Manager among the approvers. Lists of a resource the caller cannot read anywhere return an empty page, as elsewhere.
 
 ### 2.5 Maintenance
 
@@ -99,7 +101,7 @@ Routes are flat with parent ids in the body or query (rather than nested paths),
 | `POST /purchase-requests` (creates an approval request; PO created on execution) | `approval_request:create` |
 | `GET /inventory` · `GET /inventory/{id}` · `GET /inventory/{id}/movements` · `GET /inventory/at-risk` | `inventory_item:read` |
 | `POST /inventory-adjustments` (approval request) | `approval_request:create` + `inventory_adjustment:create` |
-| `POST /integrations/erp/events` | service principal `integration:erp` | Simulator's ERP feed (supplier disruptions, receipts, shortages); Idempotency-Key required |
+| `POST /integrations/erp/events` `{source: ERP\|MES, event_id, data}` | `integration:execute` (service role `erp_integration` only) | As built (M5): ERP/MES feed in business keys (supplier code, PO number, factory/line code, SKU, lot number). Event types: `supplier.status_changed`, `purchase_order.sent\|delayed\|received`, `inventory.issued` (ERP); `batch.completed`, `inspection.recorded` (MES). Idempotent per `(source, event_id)`: `201` when applied, `200` + the stored result on replay. Stock moves only through the same domain function as approvals (never below zero: 409) |
 
 ### 2.7 Agents and approvals
 

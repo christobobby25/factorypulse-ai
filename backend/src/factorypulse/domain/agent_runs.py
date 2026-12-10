@@ -149,6 +149,9 @@ async def investigate_incident(ctx: Ctx, incident_id: uuid.UUID) -> AgentRun:
     if incident is None or not ctx.principal.can_see("incident:read", incident.scope_path):
         raise NotFoundError("Incident not found")
     await require(ctx, "agent_run:execute", incident.scope_path, "agent_run", None)
+    if incident.category != "EQUIPMENT":
+        # The M3 agent is a maintenance investigator; quality and supply agents arrive in M6.
+        raise ConflictError(f"AI investigation of {incident.category.lower()} incidents is not available yet")
     bucket = int(datetime.now(UTC).timestamp() // 900)
     spec = resolve("orchestrator")
     run_id, _, _ = await create_run(

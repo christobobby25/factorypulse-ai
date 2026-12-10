@@ -13,8 +13,22 @@ from factorypulse.simulator.inprocess import simulate
 __all__ = ["CLEAN_SQL", "run", "seeded_fleet", "simulate"]
 
 CLEAN_SQL = (
+    # DELETE, not TRUNCATE ... CASCADE: a cascade from incidents follows approval_requests' foreign keys into
+    # purchase_orders and inventory_movements and would wipe the seeded operations data (M5). Only the rows
+    # that executed approvals created there are removed.
+    "DELETE FROM purchase_order_lines l USING purchase_orders p "
+    "WHERE p.id = l.purchase_order_id AND p.approval_request_id IS NOT NULL",
+    "DELETE FROM purchase_orders WHERE approval_request_id IS NOT NULL",
+    "DELETE FROM inventory_movements WHERE approval_request_id IS NOT NULL",
+    "TRUNCATE approval_decisions",  # immutable rows: a DELETE trigger refuses; nothing references them
+    "DELETE FROM machine_shutdowns",
+    "DELETE FROM maintenance_work_orders",
+    "DELETE FROM approval_requests",
+    "DELETE FROM agent_steps",
+    "DELETE FROM agent_runs",
     "UPDATE machine_anomalies SET incident_id = NULL",
-    "TRUNCATE incidents, machine_anomalies, machine_state, ts_readings, ts_minute CASCADE",
+    "DELETE FROM incidents",
+    "TRUNCATE machine_anomalies, machine_state, ts_readings, ts_minute",
     "DELETE FROM bus_messages",
 )
 

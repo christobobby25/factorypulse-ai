@@ -6,6 +6,17 @@ import type { Approval, ApprovalDetail, Page } from "../api/types";
 import { useSession } from "../auth";
 import { Badge, Card, Empty, ErrorBox, JsonBlock, KeyValues, Loading, PageHeader, short, Time } from "../components/ui";
 
+const ACTION_LABELS: Record<string, string> = {
+  MAINTENANCE_WORK_ORDER: "Maintenance work order",
+  MACHINE_SHUTDOWN: "Machine shutdown",
+  SCHEDULE_CHANGE: "Schedule change",
+  PURCHASE_REQUEST: "Purchase request",
+  INVENTORY_ADJUSTMENT: "Inventory adjustment",
+};
+const actionLabel = (t: string) => ACTION_LABELS[t] ?? t.toLowerCase().replace(/_/g, " ");
+const money = (v: number | null | undefined) =>
+  v == null ? null : v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 const TABS = [
   { key: "mine", label: "Awaiting my decision", params: { mine: "pending_my_decision" } },
   { key: "pending", label: "All pending", params: { status: "PENDING" } },
@@ -41,7 +52,7 @@ export function ApprovalList() {
                 {list.data.items.map((a) => (
                   <tr key={a.id}>
                     <td><Link to={`/approvals/${a.id}`} data-testid="approval-row">{a.title}</Link></td>
-                    <td>{a.action_type.toLowerCase().replace(/_/g, " ")}</td>
+                    <td>{actionLabel(a.action_type)}{a.amount != null && <span className="muted"> · {money(a.amount)}</span>}</td>
                     <td><Badge value={a.risk_level} /></td>
                     <td><Badge value={a.status} /></td>
                     <td>{a.proposed_by_agent_run_id ? <Link to={`/agent-runs/${a.proposed_by_agent_run_id}`}>agent</Link> : "person"}</td>
@@ -71,7 +82,7 @@ export function ApprovalView() {
     refetchInterval: (q) => (q.state.data && q.state.data.data.status === "APPROVED" ? 2000 : false),
   });
   const invalidate = () => {
-    for (const key of [["approval", id], ["approvals"], ["approval-count"], ["work-orders"]]) void qc.invalidateQueries({ queryKey: key });
+    for (const key of [["approval", id], ["approvals"], ["approval-count"], ["work-orders"], ["incidents"]]) void qc.invalidateQueries({ queryKey: key });
   };
   const decide = useMutation({
     mutationFn: (decision: "APPROVE" | "REJECT") =>
@@ -103,7 +114,7 @@ export function ApprovalView() {
     <>
       <PageHeader
         title={a.title}
-        subtitle={<><Badge value={a.status} /> <Badge value={a.risk_level} title="Risk level" /> · {a.action_type.toLowerCase().replace(/_/g, " ")} · created <Time iso={a.created_at} /></>}
+        subtitle={<><Badge value={a.status} /> <Badge value={a.risk_level} title="Risk level" /> · {actionLabel(a.action_type)} · created <Time iso={a.created_at} /></>}
       />
       {error && <div className="state error" role="alert">{errorMessage(error)}</div>}
       {a.status === "APPROVED" && <div className="notice"><span className="spinner" aria-hidden /> Approved. Executing…</div>}
@@ -111,6 +122,9 @@ export function ApprovalView() {
         <div className="notice ok" data-testid="executed">
           Executed <Time iso={a.executed_at} />.
           {a.work_order_id && <> Work order: <Link to={`/work-orders/${a.work_order_id}`} data-testid="work-order-link">open work order</Link>.</>}
+          {a.purchase_order_id && <> Purchase order <span className="mono" data-testid="purchase-order">{String((a.execution_result?.result_ref as { number?: string } | undefined)?.number ?? short(a.purchase_order_id))}</span> created.</>}
+          {a.inventory_movement_id && <> Stock adjusted (movement <span className="mono">{short(a.inventory_movement_id)}</span>).</>}
+          {a.action_type === "SCHEDULE_CHANGE" && <> Production order rescheduled.</>}
         </div>
       )}
       {a.status === "EXECUTION_FAILED" && <div className="notice warn">Execution failed: {String(a.execution_result?.error ?? "unknown error")}</div>}
@@ -155,12 +169,17 @@ export function ApprovalView() {
             <Card title="Your decision">
               {a.can_decide ? (
                 <>
+                  {!a.can_approve && (
+                    <p className="notice warn" data-testid="cannot-approve">
+                      {a.cannot_approve_reason ?? "You may reject this request but not approve it."}
+                    </p>
+                  )}
                   <label className="filters" style={{ flexDirection: "column", alignItems: "stretch" }}>
                     Comment (optional)
                     <textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} />
                   </label>
                   <div className="actions">
-                    <button type="button" className="btn primary" disabled={decide.isPending} onClick={() => decide.mutate("APPROVE")}>Approve</button>
+                    <button type="button" className="btn primary" disabled={decide.isPending || !a.can_approve} onClick={() => decide.mutate("APPROVE")}>Approve</button>
                     <button type="button" className="btn danger" disabled={decide.isPending} onClick={() => decide.mutate("REJECT")}>Reject</button>
                   </div>
                 </>
@@ -172,6 +191,9 @@ export function ApprovalView() {
           <Card title="Request">
             <KeyValues items={[
               ["Approvals", `${a.approvals_count} of ${a.required_approvals}`],
+              ["Amount", money(a.amount)],
+              ["Target", `${a.target_type.replace(/_/g, " ")} ${short(a.target_id)}`],
+              ["Escalation", typeof a.policy?.senior_reason === "string" ? `${a.policy.senior_reason}; a Plant Manager must approve` : null],
               ["Requested by", a.agent_run ? `${a.agent_run.agent_key} agent` : a.requested_by_name],
               ["Agent run", a.agent_run ? <Link to={`/agent-runs/${a.agent_run.id}`} className="mono">{short(a.agent_run.id)}</Link> : null],
               ["Incident", a.incident_id ? <Link to={`/incidents/${a.incident_id}`}>open incident</Link> : null],

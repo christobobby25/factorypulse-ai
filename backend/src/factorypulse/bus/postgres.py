@@ -45,8 +45,9 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "approval-events": (),  # notifications and agent feedback subscribe in M5
     "agent-events": (),
     "action-events": (),
+    "business-events": ("business-rules",),  # inspections, supplier status, stock levels (M5)
 }
-QUEUES = {"correlator", "agent-tasks", "action-execution"}
+QUEUES = {"correlator", "business-rules", "agent-tasks", "action-execution"}
 
 
 class PoisonMessageError(Exception):

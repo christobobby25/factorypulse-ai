@@ -2,7 +2,7 @@
 
 A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
 
-> **Status: Milestone 4 (infrastructure as code, end-to-end tracing) complete** ([M4 validation](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+> **Status: Milestone 5 (operations domains: production, quality, supply chain and inventory) complete** ([M5 validation](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
 
 ## Design package
 
@@ -91,6 +91,18 @@ Detection on synthetic ground truth: 150/150 injected faults found with 0 false 
 ### Tracing: one trace from reading to execution
 
 `docker compose up -d` also starts the .NET Aspire dashboard. Open <http://localhost:18888>, run `make demo`, and the trace (simulator → stream processor → correlator → agent run with each model call and tool call; after approval, the executor) appears under **Traces**; `fp-demo` prints its `trace_id`. Processes started on the host (`make workers`, `uv run …`) export to it when `FP_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:18890` is set. See [M4 validation](docs/validation/M4.md).
+
+### Operations domains: production, quality, supply chain (M5)
+
+The seed now includes suppliers, inventory with material lots, purchase orders, production orders with batches, and inspections with defects. An ERP/MES feed (`POST /api/v1/integrations/erp/events`, service identity only) drives business rules in the correlator, which open QUALITY incidents (a defect spike, naming the lot and its supplier) and SUPPLY incidents (stock-out risk). All five approval types now run end to end: maintenance work order, machine shutdown, schedule change, purchase request (per-role amount limits, a second approver above the requester's limit) and inventory adjustment (a Plant Manager above the value limit).
+
+```bash
+make reseed                                                     # fresh data (the scenarios change stock and suppliers)
+cd backend && uv run fp-sim business --scenario business_mixed  # in process: recall, precision, delay per domain
+uv run fp-sim business --scenario supplier_disruption --transport http   # through the running stack's API
+```
+
+Then open http://localhost:8080 → **Incidents**. See [M5 validation](docs/validation/M5.md).
 
 ### Infrastructure (validated, not deployed)
 

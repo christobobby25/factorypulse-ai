@@ -202,6 +202,19 @@ class ActionExecuted(BaseModel):
     error: str | None = None
 
 
+class BusinessSignal(BaseModel):
+    """``com.factorypulse.business.signal.v1`` on ``business-events``: a business fact changed (an inspection was
+    recorded, a supplier's status or a stock level changed). The correlator's business rules re-evaluate the
+    affected factory, or every factory the supplier serves when ``factory_id`` is absent (M5)."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["QUALITY_INSPECTION", "SUPPLIER_STATUS", "INVENTORY", "PURCHASE_ORDER"]
+    entity_id: uuid.UUID
+    factory_id: uuid.UUID | None = None
+    line_id: uuid.UUID | None = None
+    occurred_at: datetime
+
+
 EVENT_TYPES: dict[str, type[BaseModel]] = {
     "com.factorypulse.telemetry.machine.v1": MachineTelemetry,
     "com.factorypulse.anomaly.detected.v1": AnomalyDetected,
@@ -213,6 +226,7 @@ EVENT_TYPES: dict[str, type[BaseModel]] = {
     "com.factorypulse.approval.decided.v1": ApprovalDecided,
     "com.factorypulse.action.execute.v1": ActionExecute,
     "com.factorypulse.action.executed.v1": ActionExecuted,
+    "com.factorypulse.business.signal.v1": BusinessSignal,
 }
 
 

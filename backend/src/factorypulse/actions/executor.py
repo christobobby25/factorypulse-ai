@@ -26,7 +26,14 @@ from factorypulse.bus.postgres import PgConsumer, PoisonMessageError, publish
 from factorypulse.core import telemetry
 from factorypulse.core.config import Settings
 from factorypulse.db.models import ApprovalRequest, Incident, Machine, MachineShutdown
-from factorypulse.domain.approvals import ShutdownPayload, WorkOrderPayload
+from factorypulse.domain import production, supply
+from factorypulse.domain.approvals import (
+    AdjustmentPayload,
+    PurchasePayload,
+    SchedulePayload,
+    ShutdownPayload,
+    WorkOrderPayload,
+)
 from factorypulse.domain.maintenance import insert_work_order
 from factorypulse.events.models import ActionExecute, ActionExecuted, CloudEvent
 
@@ -138,7 +145,38 @@ async def _execute_shutdown(session: AsyncSession, req: ApprovalRequest) -> dict
     return {"type": "machine_shutdown", "id": str(record.id)}
 
 
-HANDLERS = {"MAINTENANCE_WORK_ORDER": _execute_work_order, "MACHINE_SHUTDOWN": _execute_shutdown}
+async def _execute_schedule(session: AsyncSession, req: ApprovalRequest) -> dict[str, str]:
+    try:
+        ref = await production.execute_schedule_change(session, req, SchedulePayload.model_validate(req.payload))
+    except production.ScheduleExecutionError as exc:
+        raise ExecutionError(str(exc)) from exc
+    await _mitigating(session, req.incident_id, req.organization_id, "schedule change executed")
+    return ref
+
+
+async def _execute_purchase(session: AsyncSession, req: ApprovalRequest) -> dict[str, str]:
+    try:
+        ref = await supply.execute_purchase(session, req, PurchasePayload.model_validate(req.payload))
+    except supply.StockError as exc:
+        raise ExecutionError(str(exc)) from exc
+    await _mitigating(session, req.incident_id, req.organization_id, f"purchase order {ref.get('number', '')}")
+    return ref
+
+
+async def _execute_adjustment(session: AsyncSession, req: ApprovalRequest) -> dict[str, str]:
+    try:
+        return await supply.execute_adjustment(session, req, AdjustmentPayload.model_validate(req.payload))
+    except supply.StockError as exc:
+        raise ExecutionError(str(exc)) from exc
+
+
+HANDLERS = {
+    "MAINTENANCE_WORK_ORDER": _execute_work_order,
+    "MACHINE_SHUTDOWN": _execute_shutdown,
+    "SCHEDULE_CHANGE": _execute_schedule,
+    "PURCHASE_REQUEST": _execute_purchase,
+    "INVENTORY_ADJUSTMENT": _execute_adjustment,
+}
 
 
 async def _settle(

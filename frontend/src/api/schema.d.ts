@@ -261,6 +261,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/batches/{batch_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Batch */
+        get: operations["get_batch_api_v1_batches__batch_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Defects */
+        get: operations["list_defects_api_v1_defects_get"];
+        put?: never;
+        /** Create Defect */
+        post: operations["create_defect_api_v1_defects_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defects/pareto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pareto */
+        get: operations["pareto_api_v1_defects_pareto_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defects/{defect_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Defect */
+        get: operations["get_defect_api_v1_defects__defect_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/departments": {
         parameters: {
             query?: never;
@@ -435,6 +504,114 @@ export interface paths {
         put?: never;
         /** Investigate Incident */
         post: operations["investigate_incident_api_v1_incidents__incident_id__investigate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/erp/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ingest
+         * @description Applies one ERP/MES event. A replay of an event already applied returns the stored result (200).
+         */
+        post: operations["ingest_api_v1_integrations_erp_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Inventory */
+        get: operations["list_inventory_api_v1_inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Adjustment
+         * @description Creates an INVENTORY_ADJUSTMENT approval; stock changes when it executes.
+         */
+        post: operations["request_adjustment_api_v1_inventory_adjustments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/at-risk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List At Risk */
+        get: operations["list_at_risk_api_v1_inventory_at_risk_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Item */
+        get: operations["get_item_api_v1_inventory__item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/{item_id}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Movements */
+        get: operations["list_movements_api_v1_inventory__item_id__movements_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -713,6 +890,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/production-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Metrics */
+        get: operations["list_metrics_api_v1_production_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/production-metrics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Metrics Summary */
+        get: operations["metrics_summary_api_v1_production_metrics_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/production-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Orders */
+        get: operations["list_orders_api_v1_production_orders_get"];
+        put?: never;
+        /** Create Order */
+        post: operations["create_order_api_v1_production_orders_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/production-orders/{order_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Order */
+        get: operations["get_order_api_v1_production_orders__order_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Order */
+        patch: operations["update_order_api_v1_production_orders__order_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/production-orders/{order_id}/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Batches */
+        get: operations["list_batches_api_v1_production_orders__order_id__batches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Purchase Orders */
+        get: operations["list_purchase_orders_api_v1_purchase_orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-orders/{po_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Purchase Order */
+        get: operations["get_purchase_order_api_v1_purchase_orders__po_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/purchase-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Purchase
+         * @description Creates a PURCHASE_REQUEST approval; the purchase order is created when it executes.
+         */
+        post: operations["request_purchase_api_v1_purchase_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality-inspections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Inspections */
+        get: operations["list_inspections_api_v1_quality_inspections_get"];
+        put?: never;
+        /** Record Inspection */
+        post: operations["record_inspection_api_v1_quality_inspections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality-inspections/{inspection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Inspection */
+        get: operations["get_inspection_api_v1_quality_inspections__inspection_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/role-assignments/{assignment_id}": {
         parameters: {
             query?: never;
@@ -741,6 +1094,26 @@ export interface paths {
         get: operations["list_roles_api_v1_roles_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedule-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Schedule Change
+         * @description Schedule changes always go through an approval request; the order changes when it executes.
+         */
+        post: operations["request_schedule_change_api_v1_schedule_changes_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -793,6 +1166,59 @@ export interface paths {
         };
         /** Stream */
         get: operations["stream_api_v1_stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/suppliers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Suppliers */
+        get: operations["list_suppliers_api_v1_suppliers_get"];
+        put?: never;
+        /** Create Supplier */
+        post: operations["create_supplier_api_v1_suppliers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/suppliers/{supplier_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Supplier */
+        get: operations["get_supplier_api_v1_suppliers__supplier_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Supplier */
+        patch: operations["update_supplier_api_v1_suppliers__supplier_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/suppliers/{supplier_id}/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Supplier Performance */
+        get: operations["supplier_performance_api_v1_suppliers__supplier_id__performance_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -931,6 +1357,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdjustmentRequestIn */
+        AdjustmentRequestIn: {
+            /** Incident Id */
+            incident_id?: string | null;
+            /**
+             * Inventory Item Id
+             * Format: uuid
+             */
+            inventory_item_id: string;
+            /** Quantity Delta */
+            quantity_delta: number;
+            /** Reason */
+            reason: string;
+        };
         /** AgentDefinitionOut */
         AgentDefinitionOut: {
             /** Active */
@@ -1236,10 +1676,16 @@ export interface components {
             /** Action Type */
             action_type: string;
             agent_run: components["schemas"]["AgentRunRef"] | null;
+            /** Amount */
+            amount: number | null;
             /** Approvals Count */
             approvals_count: number;
+            /** Can Approve */
+            can_approve: boolean;
             /** Can Decide */
             can_decide: boolean;
+            /** Cannot Approve Reason */
+            cannot_approve_reason: string | null;
             /** Cannot Decide Reason */
             cannot_decide_reason: string | null;
             /**
@@ -1273,6 +1719,8 @@ export interface components {
             incident_id: string | null;
             /** Initiating User Id */
             initiating_user_id: string | null;
+            /** Inventory Movement Id */
+            inventory_movement_id: string | null;
             /** Justification */
             justification: string;
             /** Machine Id */
@@ -1281,8 +1729,14 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+            /** Policy */
+            policy: {
+                [key: string]: unknown;
+            };
             /** Proposed By Agent Run Id */
             proposed_by_agent_run_id: string | null;
+            /** Purchase Order Id */
+            purchase_order_id: string | null;
             /** Requested By Name */
             requested_by_name: string | null;
             /** Requested By User Id */
@@ -1295,6 +1749,13 @@ export interface components {
             shutdown_id: string | null;
             /** Status */
             status: string;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /** Target Type */
+            target_type: string;
             /** Title */
             title: string;
             /** Version */
@@ -1306,6 +1767,8 @@ export interface components {
         ApprovalOut: {
             /** Action Type */
             action_type: string;
+            /** Amount */
+            amount: number | null;
             /**
              * Created At
              * Format: date-time
@@ -1343,6 +1806,10 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+            /** Policy */
+            policy: {
+                [key: string]: unknown;
+            };
             /** Proposed By Agent Run Id */
             proposed_by_agent_run_id: string | null;
             /** Requested By User Id */
@@ -1353,6 +1820,13 @@ export interface components {
             risk_level: string;
             /** Status */
             status: string;
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /** Target Type */
+            target_type: string;
             /** Title */
             title: string;
             /** Version */
@@ -1364,6 +1838,64 @@ export interface components {
             items: components["schemas"]["ApprovalOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** AtRiskOut */
+        AtRiskOut: {
+            /** Available */
+            available: number;
+            /** Daily Usage */
+            daily_usage: number;
+            /**
+             * Days Of Cover
+             * @description available / daily usage; null when there is no usage
+             */
+            days_of_cover: number | null;
+            /** Description */
+            description: string;
+            /**
+             * Factory Id
+             * Format: uuid
+             */
+            factory_id: string;
+            /**
+             * Inventory Item Id
+             * Format: uuid
+             */
+            inventory_item_id: string;
+            /** Item Type */
+            item_type: string;
+            /** Next Reliable Delivery */
+            next_reliable_delivery: string | null;
+            /** Preferred Supplier Id */
+            preferred_supplier_id: string | null;
+            /**
+             * Projected
+             * @description available - usage over the horizon + reliable incoming
+             */
+            projected: number;
+            /**
+             * Reliable Incoming
+             * @description Open PO quantity due within the horizon from reliable suppliers
+             */
+            reliable_incoming: number;
+            /** Safety Stock */
+            safety_stock: number;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "MEDIUM" | "HIGH" | "CRITICAL";
+            /** Sku */
+            sku: string;
+            /** Supplier Status */
+            supplier_status: string | null;
+            /** Unit */
+            unit: string;
+            /**
+             * Unreliable Incoming
+             * @description Open PO quantity from disrupted suppliers or delayed orders
+             */
+            unreliable_incoming: number;
         };
         /** AuditEventOut */
         AuditEventOut: {
@@ -1401,6 +1933,37 @@ export interface components {
             items: components["schemas"]["AuditEventOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** BatchOut */
+        BatchOut: {
+            /** Batch Number */
+            batch_number: string;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /**
+             * Production Order Id
+             * Format: uuid
+             */
+            production_order_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Units Produced */
+            units_produced: number;
+            /** Units Scrapped */
+            units_scrapped: number;
         };
         /** ChainVerification */
         ChainVerification: {
@@ -1442,6 +2005,104 @@ export interface components {
             decided_by_user_id: string;
             /** Decision */
             decision: string;
+        };
+        /** DefectCreate */
+        DefectCreate: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "DIMENSIONAL" | "SURFACE" | "MATERIAL" | "ASSEMBLY" | "FUNCTIONAL";
+            /** Defect Code */
+            defect_code: string;
+            /**
+             * Inspection Id
+             * Format: uuid
+             */
+            inspection_id: string;
+            /** Lot Id */
+            lot_id?: string | null;
+            /** Machine Id */
+            machine_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "MINOR" | "MAJOR" | "CRITICAL";
+        };
+        /** DefectIn */
+        DefectIn: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "DIMENSIONAL" | "SURFACE" | "MATERIAL" | "ASSEMBLY" | "FUNCTIONAL";
+            /** Defect Code */
+            defect_code: string;
+            /** Lot Id */
+            lot_id?: string | null;
+            /** Machine Id */
+            machine_id?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "MINOR" | "MAJOR" | "CRITICAL";
+        };
+        /** DefectOut */
+        DefectOut: {
+            /** Category */
+            category: string;
+            /** Defect Code */
+            defect_code: string;
+            /**
+             * Detected At
+             * Format: date-time
+             */
+            detected_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Inspection Id
+             * Format: uuid
+             */
+            inspection_id: string;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /** Lot Id */
+            lot_id: string | null;
+            /** Machine Id */
+            machine_id: string | null;
+            /**
+             * Notes
+             * @description Untrusted free text, shown as given
+             */
+            notes: string | null;
+            /** Quantity */
+            quantity: number;
+            /** Severity */
+            severity: string;
+        };
+        /** DefectPage */
+        DefectPage: {
+            /** Items */
+            items: components["schemas"]["DefectOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** DepartmentCreate */
         DepartmentCreate: {
@@ -1575,6 +2236,18 @@ export interface components {
             /** Anomaly Types */
             anomaly_types: string[];
             /**
+             * Category
+             * @description EQUIPMENT (telemetry), QUALITY, SUPPLY or PRODUCTION (business rules)
+             */
+            category: string;
+            /**
+             * Details
+             * @description Business-rule evidence (defect mix, lot, supplier, at-risk items)
+             */
+            details?: {
+                [key: string]: unknown;
+            };
+            /**
              * Factory Id
              * Format: uuid
              */
@@ -1622,6 +2295,11 @@ export interface components {
             anomaly_count: number;
             /** Anomaly Types */
             anomaly_types: string[];
+            /**
+             * Category
+             * @description EQUIPMENT (telemetry), QUALITY, SUPPLY or PRODUCTION (business rules)
+             */
+            category: string;
             /**
              * Factory Id
              * Format: uuid
@@ -1681,6 +2359,208 @@ export interface components {
             /** Resolution Note */
             resolution_note?: string | null;
             status?: components["schemas"]["IncidentStatus"] | null;
+        };
+        /** InspectionCreate */
+        InspectionCreate: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Defective Units */
+            defective_units: number;
+            /** Defects */
+            defects?: components["schemas"]["DefectIn"][];
+            /** Inspected At */
+            inspected_at?: string | null;
+            /**
+             * Inspection Type
+             * @default IN_PROCESS
+             * @enum {string}
+             */
+            inspection_type: "IN_PROCESS" | "FINAL" | "INCOMING";
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "PASS" | "FAIL" | "CONDITIONAL";
+            /** Sample Size */
+            sample_size: number;
+        };
+        /** InspectionDetailOut */
+        InspectionDetailOut: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Defect Rate */
+            defect_rate: number;
+            /** Defective Units */
+            defective_units: number;
+            /** Defects */
+            defects: components["schemas"]["DefectOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Inspected At
+             * Format: date-time
+             */
+            inspected_at: string;
+            /** Inspection Type */
+            inspection_type: string;
+            /** Inspector User Id */
+            inspector_user_id: string | null;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /**
+             * Notes
+             * @description Untrusted free text, shown as given
+             */
+            notes: string | null;
+            /** Result */
+            result: string;
+            /** Sample Size */
+            sample_size: number;
+        };
+        /** InspectionOut */
+        InspectionOut: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Defect Rate */
+            defect_rate: number;
+            /** Defective Units */
+            defective_units: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Inspected At
+             * Format: date-time
+             */
+            inspected_at: string;
+            /** Inspection Type */
+            inspection_type: string;
+            /** Inspector User Id */
+            inspector_user_id: string | null;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /**
+             * Notes
+             * @description Untrusted free text, shown as given
+             */
+            notes: string | null;
+            /** Result */
+            result: string;
+            /** Sample Size */
+            sample_size: number;
+        };
+        /** InspectionPage */
+        InspectionPage: {
+            /** Items */
+            items: components["schemas"]["InspectionOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** IntegrationEventIn */
+        IntegrationEventIn: {
+            /**
+             * Data
+             * @description One of the event payloads, discriminated by `type`
+             */
+            data: {
+                [key: string]: unknown;
+            };
+            /**
+             * Event Id
+             * @description Unique per source; replays are no-ops
+             */
+            event_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ERP" | "MES";
+        };
+        /** IntegrationResultOut */
+        IntegrationResultOut: {
+            /** Event Id */
+            event_id: string;
+            /** Event Type */
+            event_type: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Replayed */
+            replayed: boolean;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            };
+            /** Source */
+            source: string;
+        };
+        /** InventoryItemOut */
+        InventoryItemOut: {
+            /** Daily Usage */
+            daily_usage: number;
+            /** Description */
+            description: string;
+            /**
+             * Factory Id
+             * Format: uuid
+             */
+            factory_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Type */
+            item_type: string;
+            /** Preferred Supplier Id */
+            preferred_supplier_id: string | null;
+            /** Quantity On Hand */
+            quantity_on_hand: number;
+            /** Quantity Reserved */
+            quantity_reserved: number;
+            /** Reorder Point */
+            reorder_point: number;
+            /** Safety Stock */
+            safety_stock: number;
+            /** Sku */
+            sku: string;
+            /** Unit */
+            unit: string;
+            /** Unit Cost */
+            unit_cost: number;
+            /** Version */
+            version: number;
+        };
+        /** InventoryPage */
+        InventoryPage: {
+            /** Items */
+            items: components["schemas"]["InventoryItemOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** LineCreate */
         LineCreate: {
@@ -2016,6 +2896,114 @@ export interface components {
             roles: components["schemas"]["RoleAssignmentOut"][];
             user: components["schemas"]["UserOut"];
         };
+        /** MetricOut */
+        MetricOut: {
+            /** Availability */
+            availability: number | null;
+            /** Downtime Minutes */
+            downtime_minutes: number;
+            /** Granularity */
+            granularity: string;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /** Oee */
+            oee: number | null;
+            /** Performance */
+            performance: number | null;
+            /**
+             * Period Start
+             * Format: date-time
+             */
+            period_start: string;
+            /** Quality */
+            quality: number | null;
+            /** Units Produced */
+            units_produced: number;
+            /** Units Scrapped */
+            units_scrapped: number;
+            /** Units Target */
+            units_target: number;
+        };
+        /** MetricSummaryOut */
+        MetricSummaryOut: {
+            /**
+             * Attainment
+             * @description units_produced / units_target
+             */
+            attainment: number | null;
+            /** Availability */
+            availability: number | null;
+            /** Code */
+            code: string;
+            /** Downtime Minutes */
+            downtime_minutes: number;
+            /** Hours */
+            hours: number;
+            /**
+             * Key
+             * Format: uuid
+             * @description Factory or line id, per group_by
+             */
+            key: string;
+            /** Name */
+            name: string;
+            /** Oee */
+            oee: number | null;
+            /** Performance */
+            performance: number | null;
+            /** Quality */
+            quality: number | null;
+            /** Units Produced */
+            units_produced: number;
+            /** Units Scrapped */
+            units_scrapped: number;
+            /** Units Target */
+            units_target: number;
+        };
+        /** MovementOut */
+        MovementOut: {
+            /** Approval Request Id */
+            approval_request_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Inventory Item Id
+             * Format: uuid
+             */
+            inventory_item_id: string;
+            /** Lot Id */
+            lot_id: string | null;
+            /** Movement Type */
+            movement_type: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Quantity After */
+            quantity_after: number;
+            /** Quantity Delta */
+            quantity_delta: number;
+            /** Reason */
+            reason: string | null;
+            /** Reference Id */
+            reference_id: string | null;
+            /** Reference Type */
+            reference_type: string | null;
+        };
+        /** MovementPage */
+        MovementPage: {
+            /** Items */
+            items: components["schemas"]["MovementOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** OrganizationCreate */
         OrganizationCreate: {
             first_admin: components["schemas"]["UserCreate"];
@@ -2065,6 +3053,24 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
+        /** ParetoRow */
+        ParetoRow: {
+            /** Cumulative Share */
+            cumulative_share: number;
+            /** Defect Records */
+            defect_records: number;
+            /** Defect Units */
+            defect_units: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Share
+             * @description Share of all defect units in the result
+             */
+            share: number;
+        };
         /** PermissionOut */
         PermissionOut: {
             /** Action */
@@ -2073,6 +3079,243 @@ export interface components {
             key: string;
             /** Resource */
             resource: string;
+        };
+        /** ProductionOrderCreate */
+        ProductionOrderCreate: {
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /**
+             * Planned End
+             * Format: date-time
+             */
+            planned_end: string;
+            /**
+             * Planned Start
+             * Format: date-time
+             */
+            planned_start: string;
+            /**
+             * Priority
+             * @default 3
+             */
+            priority: number;
+            /** Quantity Planned */
+            quantity_planned: number;
+            /** Sku */
+            sku: string;
+        };
+        /** ProductionOrderOut */
+        ProductionOrderOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /** Order Number */
+            order_number: string;
+            /**
+             * Planned End
+             * Format: date-time
+             */
+            planned_end: string;
+            /**
+             * Planned Start
+             * Format: date-time
+             */
+            planned_start: string;
+            /** Priority */
+            priority: number;
+            /** Quantity Completed */
+            quantity_completed: number;
+            /** Quantity Planned */
+            quantity_planned: number;
+            /** Sku */
+            sku: string;
+            /** Status */
+            status: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** ProductionOrderPage */
+        ProductionOrderPage: {
+            /** Items */
+            items: components["schemas"]["ProductionOrderOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /**
+         * ProductionOrderUpdate
+         * @description Status and quantities. Start, line and priority change through ``POST /schedule-changes`` (approval).
+         */
+        ProductionOrderUpdate: {
+            /** Quantity Planned */
+            quantity_planned?: number | null;
+            /** Status */
+            status?: ("PLANNED" | "RELEASED" | "IN_PROGRESS" | "ON_HOLD" | "COMPLETED" | "CANCELLED") | null;
+        };
+        /** PurchaseLine */
+        PurchaseLine: {
+            /**
+             * Inventory Item Id
+             * Format: uuid
+             */
+            inventory_item_id: string;
+            /** Quantity */
+            quantity: number;
+            /** Unit Price */
+            unit_price?: number | null;
+        };
+        /** PurchaseOrderDetailOut */
+        PurchaseOrderDetailOut: {
+            /** Approval Request Id */
+            approval_request_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Expected Delivery */
+            expected_delivery: string | null;
+            /**
+             * Factory Id
+             * Format: uuid
+             */
+            factory_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lines */
+            lines: components["schemas"]["PurchaseOrderLineOut"][];
+            /** Po Number */
+            po_number: string;
+            /** Promised Delivery */
+            promised_delivery: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Supplier Id
+             * Format: uuid
+             */
+            supplier_id: string;
+            /** Total Amount */
+            total_amount: number;
+        };
+        /** PurchaseOrderLineOut */
+        PurchaseOrderLineOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Inventory Item Id
+             * Format: uuid
+             */
+            inventory_item_id: string;
+            /** Quantity */
+            quantity: number;
+            /** Quantity Received */
+            quantity_received: number;
+            /** Unit Price */
+            unit_price: number;
+        };
+        /** PurchaseOrderOut */
+        PurchaseOrderOut: {
+            /** Approval Request Id */
+            approval_request_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Expected Delivery */
+            expected_delivery: string | null;
+            /**
+             * Factory Id
+             * Format: uuid
+             */
+            factory_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Po Number */
+            po_number: string;
+            /** Promised Delivery */
+            promised_delivery: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Supplier Id
+             * Format: uuid
+             */
+            supplier_id: string;
+            /** Total Amount */
+            total_amount: number;
+        };
+        /** PurchaseOrderPage */
+        PurchaseOrderPage: {
+            /** Items */
+            items: components["schemas"]["PurchaseOrderOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** PurchaseRequestIn */
+        PurchaseRequestIn: {
+            /**
+             * Factory Id
+             * Format: uuid
+             */
+            factory_id: string;
+            /**
+             * Incident Id
+             * @description Incident that motivated the purchase
+             */
+            incident_id?: string | null;
+            /** Lines */
+            lines: components["schemas"]["PurchaseLine"][];
+            /** Reason */
+            reason: string;
+            /**
+             * Supplier Id
+             * Format: uuid
+             */
+            supplier_id: string;
         };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
@@ -2137,6 +3380,27 @@ export interface components {
             incident_id?: string | null;
             /** Machine Id */
             machine_id?: string | null;
+        };
+        /** ScheduleChangeIn */
+        ScheduleChangeIn: {
+            /**
+             * Incident Id
+             * @description Incident that motivated the change
+             */
+            incident_id?: string | null;
+            /** New Line Id */
+            new_line_id?: string | null;
+            /** New Planned Start */
+            new_planned_start?: string | null;
+            /** New Priority */
+            new_priority?: number | null;
+            /**
+             * Production Order Id
+             * Format: uuid
+             */
+            production_order_id: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * ScopeType
@@ -2260,6 +3524,111 @@ export interface components {
          * @enum {string}
          */
         Severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+        /** SupplierCreate */
+        SupplierCreate: {
+            /** Code */
+            code: string;
+            /** Country */
+            country: string;
+            /** Lead Time Days */
+            lead_time_days: number;
+            /** Name */
+            name: string;
+            /**
+             * On Time Delivery Rate
+             * @default 0.95
+             */
+            on_time_delivery_rate: number;
+            /**
+             * Quality Rating
+             * @default 4
+             */
+            quality_rating: number;
+        };
+        /** SupplierOut */
+        SupplierOut: {
+            /** Code */
+            code: string;
+            /** Country */
+            country: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lead Time Days */
+            lead_time_days: number;
+            /** Name */
+            name: string;
+            /** On Time Delivery Rate */
+            on_time_delivery_rate: number;
+            /** Quality Rating */
+            quality_rating: number;
+            /** Status */
+            status: string;
+            /**
+             * Status Note
+             * @description Untrusted text (from the supplier or ERP), shown as given
+             */
+            status_note: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Version */
+            version: number;
+        };
+        /** SupplierPage */
+        SupplierPage: {
+            /** Items */
+            items: components["schemas"]["SupplierOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** SupplierPerformanceOut */
+        SupplierPerformanceOut: {
+            /** Defect Units On Lots 90D */
+            defect_units_on_lots_90d: number;
+            /** Delayed Purchase Orders */
+            delayed_purchase_orders: number;
+            /** Items Preferred */
+            items_preferred: number;
+            /** Lead Time Days */
+            lead_time_days: number;
+            /** Lots Received 90D */
+            lots_received_90d: number;
+            /** On Time Delivery Rate */
+            on_time_delivery_rate: number;
+            /** Open Order Value */
+            open_order_value: number;
+            /** Open Purchase Orders */
+            open_purchase_orders: number;
+            /** Quality Rating */
+            quality_rating: number;
+            /** Status */
+            status: string;
+            /**
+             * Supplier Id
+             * Format: uuid
+             */
+            supplier_id: string;
+        };
+        /** SupplierUpdate */
+        SupplierUpdate: {
+            /** Lead Time Days */
+            lead_time_days?: number | null;
+            /** Name */
+            name?: string | null;
+            /** On Time Delivery Rate */
+            on_time_delivery_rate?: number | null;
+            /** Quality Rating */
+            quality_rating?: number | null;
+            /** Status */
+            status?: ("ACTIVE" | "AT_RISK" | "DISRUPTED" | "INACTIVE") | null;
+            /** Status Note */
+            status_note?: string | null;
+        };
         /** TechnicianOut */
         TechnicianOut: {
             /** Available */
@@ -3175,6 +4544,174 @@ export interface operations {
             };
         };
     };
+    get_batch_api_v1_batches__batch_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_defects_api_v1_defects_get: {
+        parameters: {
+            query?: {
+                line_id?: string | null;
+                machine_id?: string | null;
+                lot_id?: string | null;
+                category?: ("DIMENSIONAL" | "SURFACE" | "MATERIAL" | "ASSEMBLY" | "FUNCTIONAL") | null;
+                since?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_defect_api_v1_defects_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefectCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pareto_api_v1_defects_pareto_get: {
+        parameters: {
+            query?: {
+                group_by?: "defect_code" | "category" | "machine" | "lot" | "supplier" | "line";
+                from?: string | null;
+                to?: string | null;
+                line_id?: string | null;
+                factory_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ParetoRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_defect_api_v1_defects__defect_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                defect_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefectOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_departments: {
         parameters: {
             query?: {
@@ -3618,6 +5155,7 @@ export interface operations {
                 status?: components["schemas"]["IncidentStatus"] | null;
                 open_only?: boolean;
                 min_severity?: components["schemas"]["Severity"] | null;
+                category?: ("EQUIPMENT" | "QUALITY" | "SUPPLY" | "PRODUCTION") | null;
                 cursor?: string | null;
                 limit?: number;
             };
@@ -3733,6 +5271,205 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ingest_api_v1_integrations_erp_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntegrationEventIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationResultOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_inventory_api_v1_inventory_get: {
+        parameters: {
+            query?: {
+                factory_id?: string | null;
+                item_type?: ("RAW_MATERIAL" | "COMPONENT" | "FINISHED_GOOD" | "SPARE_PART") | null;
+                below_reorder_point?: boolean;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_adjustment_api_v1_inventory_adjustments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdjustmentRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_at_risk_api_v1_inventory_at_risk_get: {
+        parameters: {
+            query?: {
+                factory_id?: string | null;
+                horizon_days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AtRiskOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_item_api_v1_inventory__item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryItemOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_movements_api_v1_inventory__item_id__movements_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovementPage"];
                 };
             };
             /** @description Validation Error */
@@ -4580,6 +6317,440 @@ export interface operations {
             };
         };
     };
+    list_metrics_api_v1_production_metrics_get: {
+        parameters: {
+            query?: {
+                line_id?: string | null;
+                factory_id?: string | null;
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    metrics_summary_api_v1_production_metrics_summary_get: {
+        parameters: {
+            query?: {
+                group_by?: "factory" | "line";
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricSummaryOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_orders_api_v1_production_orders_get: {
+        parameters: {
+            query?: {
+                line_id?: string | null;
+                factory_id?: string | null;
+                status?: ("PLANNED" | "RELEASED" | "IN_PROGRESS" | "ON_HOLD" | "COMPLETED" | "CANCELLED") | null;
+                open_only?: boolean;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOrderPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_order_api_v1_production_orders_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductionOrderCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOrderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_order_api_v1_production_orders__order_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOrderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_order_api_v1_production_orders__order_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductionOrderUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductionOrderOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_batches_api_v1_production_orders__order_id__batches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_purchase_orders_api_v1_purchase_orders_get: {
+        parameters: {
+            query?: {
+                status?: ("DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "SENT" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED" | "DELAYED") | null;
+                supplier_id?: string | null;
+                factory_id?: string | null;
+                open_only?: boolean;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_purchase_order_api_v1_purchase_orders__po_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                po_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurchaseOrderDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_purchase_api_v1_purchase_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurchaseRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_inspections_api_v1_quality_inspections_get: {
+        parameters: {
+            query?: {
+                line_id?: string | null;
+                batch_id?: string | null;
+                result?: ("PASS" | "FAIL" | "CONDITIONAL") | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_inspection_api_v1_quality_inspections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_inspection_api_v1_quality_inspections__inspection_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                inspection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InspectionDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delete_role_assignment_api_v1_role_assignments__assignment_id__delete: {
         parameters: {
             query?: never;
@@ -4625,6 +6796,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoleOut"][];
+                };
+            };
+        };
+    };
+    request_schedule_change_api_v1_schedule_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4825,6 +7029,172 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_suppliers_api_v1_suppliers_get: {
+        parameters: {
+            query?: {
+                status?: ("ACTIVE" | "AT_RISK" | "DISRUPTED" | "INACTIVE") | null;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_supplier_api_v1_suppliers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_supplier_api_v1_suppliers__supplier_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_supplier_api_v1_suppliers__supplier_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-Match"?: string | null;
+            };
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupplierUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    supplier_performance_api_v1_suppliers__supplier_id__performance_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                supplier_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupplierPerformanceOut"];
+                };
             };
             /** @description Validation Error */
             422: {

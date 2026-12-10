@@ -29,6 +29,7 @@ resources:
   audit_event: R
   simulator: RX
   system_monitoring: R
+  integration: RX               # ERP/MES feeds: execute = service role erp_integration only
 
 roles:
   platform_admin:
@@ -274,3 +275,13 @@ roles:
       approval_request: R
       audit_event: R
       system_monitoring: R
+      integration: R
+
+  # Service role, not a person: the identity an ERP or MES feed authenticates as (an Entra app registration in
+  # Azure, a seeded service identity locally). It may only post integration events; every business change those
+  # events cause runs through the same domain services and audit trail as a user's would.
+  erp_integration:
+    name: ERP/MES Integration (service)
+    scopes: [ORG]
+    grants:
+      integration: X

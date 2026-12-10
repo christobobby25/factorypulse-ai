@@ -125,9 +125,17 @@ M2 implemented `anomalies` → `correlator`, `incidents` and `agent-tasks`. M3 a
 |---|---|---|
 | `agent-tasks` | queue | correlator (HIGH/CRITICAL incidents, one per 15-min bucket), api (`POST /agent-runs`, `/incidents/{id}/investigate`) → agent-worker |
 | `action-execution` | queue | api (outbox, in the same transaction as the APPROVED decision) → action-executor. Key = `approval_request_id`; after max deliveries the dead-letter hook marks the request `EXECUTION_FAILED` |
-| `approval-events` | topic | api, executor, `fp-demo` → *no subscribers yet* (notifications and agent feedback: M5) |
+| `approval-events` | topic | api, executor, `fp-demo` → *no subscribers yet* (notifications and agent feedback: M6) |
 | `agent-events` | topic | agent-worker (`agent.run.completed.v1`) → *no subscribers yet* |
 | `action-events` | topic | action-executor (`action.executed.v1`) → *no subscribers yet* |
+
+M5 adds the business side:
+
+| Entity | Kind | Publishers → consumers (M5) |
+|---|---|---|
+| `business-events` | topic (sub `business-rules`) | api and executor (outbox, in the same transaction as the change): `business.signal.v1` when an inspection is recorded, a supplier's status changes, stock moves or a purchase order is created/changes → correlator's business rules. Key = `factory:<id>` (or `supplier:<id>`), so one factory's signals are evaluated in order |
+
+`com.factorypulse.business.signal.v1` (`BusinessSignal`): `kind` (`QUALITY_INSPECTION`, `SUPPLIER_STATUS`, `INVENTORY`, `PURCHASE_ORDER`), `entity_id`, `factory_id?`, `line_id?`, `occurred_at`. It carries no business data: the rules re-read the current state under the tenant's RLS context. The TTL is 1 d rather than the 7 d sketched above, and there is no `notifications` subscription yet (M8).
 
 The web app's live updates do not use the bus: `GET /api/v1/stream` (SSE) polls the scoped tables (doc 05 §1), so every row a user sees has passed RLS and scope checks. A Service Bus adapter behind the same interface is deferred to M4, with the Terraform.
 

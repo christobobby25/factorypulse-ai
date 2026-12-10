@@ -71,6 +71,7 @@ Legend: letters are granted actions; `—` none; `*` see condition notes. Scope 
 | `audit_event` | R¹³ | R | — | — | — | — | — | — | — | — | R |
 | `simulator` | R X | R X | — | — | — | — | — | — | R | — | — |
 | `system_monitoring` | R | R¹⁴ | — | — | — | — | — | — | R¹⁴ | — | R |
+| `integration` ¹⁵ | — | — | — | — | — | — | — | — | — | — | R |
 
 **Condition notes**
 
@@ -88,6 +89,7 @@ Legend: letters are granted actions; `—` none; `*` see condition notes. Scope 
 12. Read-only agent toolsets: tools that propose actions are filtered out for these roles.
 13. Platform-level audit events only (org lifecycle, break-glass); not tenant business events.
 14. Tenant-scoped health view (queue depth, agent failures, ingestion lag for their org).
+15. ERP/MES integration events (M5). Only the **service role** `erp_integration` holds `integration:execute` (post events to `POST /integrations/erp/events`); it is not a human role and has no other grant. It is assigned at ORG scope to a service identity: a seeded one locally, an Entra app registration (client credentials) in Azure. The business changes those events cause (receipts, supplier status, inspections) run through the same domain services, validation and audit trail as a user's.
 
 ## 4. Agent principals
 

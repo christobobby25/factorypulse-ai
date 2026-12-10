@@ -109,7 +109,7 @@ flowchart TB
 | `api` | FastAPI + Uvicorn | HTTP concurrency | REST API, authorization, domain services, ADX queries, SSE live updates |
 | `mcp-server` | FastMCP (streamable HTTP) | HTTP | Exposes the 12 business tools; delegates to the domain services |
 | `stream-processor` | Python, `azure-eventhub` async consumer | Event Hubs lag (KEDA) | Dedup, tumbling windows, feature extraction, rule/statistical detectors, machine state |
-| `incident-correlator` | Python, Service Bus consumer | Queue depth | Groups anomalies into incidents, debounces, scores severity, applies per-org agent budgets |
+| `incident-correlator` | Python, Service Bus consumer | Queue depth | Groups anomalies into incidents, debounces, scores severity, applies per-org agent budgets. As built (M5) it also runs the **business rules** (`business-events` → defect-spike QUALITY and stock-out SUPPLY incidents) and the hourly **OEE rollup** timer (`production_metrics`) |
 | `agent-worker` | Python, LangGraph | Queue depth (sessions) | Supervisor + specialist agents, run logging, approval proposals |
 | `action-executor` | Python, Service Bus consumer | Queue depth | Idempotent execution of approved actions |
 | `functions` | Azure Functions (Python, Flex Consumption) | Timer / Service Bus DLQ | Approval expiry sweep, scheduled ADX anomaly scan, DLQ triage and alerting. *Not built at M4; these jobs may run as Container Apps jobs instead (doc 07 §9)* |
@@ -210,7 +210,7 @@ Every service that changes PostgreSQL and also publishes an event uses the **tra
 | Service Bus | Postgres-backed `EventBus` adapter (`bus_messages`; doc 04 §3) | The official emulator needs an x86 SQL container, which is slow on Apple Silicon. The Service Bus adapter (M4, `bus/servicebus.py`) is selected with `FP_EVENT_BUS=servicebus`: outbox rows are relayed per destination and consumed by session receivers; its relay and consumer logic are tested against Postgres with a fake sender |
 | Azure Data Explorer | `TimeSeriesStore` Postgres adapter (`ts_readings` + per-minute rollup `ts_minute`) | **Kustainer** (the ADX emulator) is x86-64 only and crashes under emulation on Apple Silicon (M2 finding). The ADX adapter (M4, `timeseries/adx.py` + `kql/schema.kql`) is tested against Kustainer in the CI `adx` job only |
 | IoT Hub | No emulator; simulator `--transport eventhubs` | The IoT Hub transport (`--transport iothub`, M4) is unit-tested against a mocked hub (registration, SAS signing, batch format); it has not run against a real hub |
-| Azure OpenAI | **Playbook model** by default (deterministic, offline, no tokens billed); GitHub Models (free) or Ollama via the `ChatModel` adapter; **scripted model** for tests | Unit/integration/E2E tests never call a live model; evals (M5) do |
+| Azure OpenAI | **Playbook model** by default (deterministic, offline, no tokens billed); GitHub Models (free) or Ollama via the `ChatModel` adapter; **scripted model** for tests | Unit/integration/E2E tests never call a live model; evals (M6) do |
 | Entra ID | Local dev OIDC issuer (signed JWTs, same claims) | Refuses to start when `ENVIRONMENT=production`. The web app switches to MSAL sign-in with `FP_AUTH_MODE=entra` (runtime `config.js`) |
 | Key Vault | `.env` (git-ignored) | Code reads settings through one `Settings` class |
 

@@ -213,7 +213,7 @@ def test_scope_and_role_limits(world: dict[str, Any], client: Any, auth: Callabl
     auditor = auth("auditor")
     assert client.get(f"{API}/approvals/{rid}", headers=auditor).status_code == 200
     assert decide(client, auditor, rid).status_code == 403
-    # deferred action types are refused explicitly
+    # every action type validates its own payload (a machine id is not a purchase request)
     r = client.post(
         f"{API}/approvals",
         headers=pm2,
@@ -223,7 +223,7 @@ def test_scope_and_role_limits(world: dict[str, Any], client: Any, auth: Callabl
             "justification": "Routine check",
         },
     )
-    assert r.status_code == 422 and "milestone 6" in r.json().get("detail", ""), r.json()
+    assert r.status_code == 422 and r.json()["detail"] == "Invalid payload", r.json()
 
 
 def test_decision_endpoint_requires_preconditions(

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage, request } from "../api/client";
 import type { AgentRun, Approval, Incident, IncidentDetail, Page, WorkOrder } from "../api/types";
 import { useSession } from "../auth";
-import { Badge, Card, Empty, ErrorBox, KeyValues, Loading, PageHeader, short, Time } from "../components/ui";
+import { Badge, Card, Empty, ErrorBox, JsonBlock, KeyValues, Loading, PageHeader, short, Time } from "../components/ui";
 
 const STATUSES = ["", "OPEN", "INVESTIGATING", "MITIGATING", "RESOLVED"];
 const NEXT: Record<string, string[]> = {
@@ -41,11 +41,12 @@ export function IncidentList() {
         {!!list.data?.items.length && (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Incident</th><th>Severity</th><th>Status</th><th>Anomalies</th><th>Opened</th><th>Last anomaly</th></tr></thead>
+              <thead><tr><th>Incident</th><th>Category</th><th>Severity</th><th>Status</th><th>Signals</th><th>Opened</th><th>Last signal</th></tr></thead>
               <tbody>
                 {list.data.items.map((i) => (
                   <tr key={i.id}>
                     <td><Link to={`/incidents/${i.id}`}>{i.title}</Link></td>
+                    <td>{i.category.toLowerCase()}</td>
                     <td><Badge value={i.severity} /></td>
                     <td><Badge value={i.status} /></td>
                     <td>{i.anomaly_count} · <span className="muted">{i.anomaly_types.map((t) => t.toLowerCase().replace(/_/g, " ")).join(", ")}</span></td>
@@ -113,8 +114,8 @@ export function IncidentView() {
     <>
       <PageHeader
         title={inc.title}
-        subtitle={<><Badge value={inc.severity} /> <Badge value={inc.status} /> · opened <Time iso={inc.opened_at} /></>}
-        actions={can("agent_run:execute") && inc.status !== "RESOLVED" && (
+        subtitle={<><Badge value={inc.severity} /> <Badge value={inc.status} /> · {inc.category.toLowerCase()} · opened <Time iso={inc.opened_at} /></>}
+        actions={can("agent_run:execute") && inc.status !== "RESOLVED" && inc.category === "EQUIPMENT" && (
           <button type="button" className="btn primary" disabled={investigate.isPending} onClick={() => investigate.mutate()}>
             {investigate.isPending ? "Starting…" : "Investigate with AI"}
           </button>
@@ -123,7 +124,8 @@ export function IncidentView() {
       {error && <div className="state error" role="alert">{error}</div>}
       <div className="grid-2">
         <div className="stack">
-          <Card title="Anomalies">
+          {inc.category !== "EQUIPMENT" && <BusinessEvidence details={inc.details ?? {}} />}
+          {(inc.category === "EQUIPMENT" || inc.anomalies.length > 0) && <Card title="Anomalies">
             <div className="table-wrap">
               <table>
                 <thead><tr><th>Type</th><th>Severity</th><th>Sensor</th><th>Detector</th><th>Window</th><th>Status</th></tr></thead>
@@ -141,7 +143,7 @@ export function IncidentView() {
                 </tbody>
               </table>
             </div>
-          </Card>
+          </Card>}
           {can("agent_run:read") && (
             <Card title="Agent investigations">
               {runs.data?.items.length === 0 && <p className="muted">No investigations yet.</p>}
@@ -179,8 +181,8 @@ export function IncidentView() {
           <Card title="Details">
             <KeyValues items={[
               ["Machines", inc.machine_ids.length],
-              ["Anomalies", inc.anomaly_count],
-              ["Last anomaly", <Time iso={inc.last_anomaly_at} />],
+              [inc.category === "EQUIPMENT" ? "Anomalies" : "Rule evaluations", inc.anomaly_count],
+              [inc.category === "EQUIPMENT" ? "Last anomaly" : "Last signal", <Time iso={inc.last_anomaly_at} />],
               ["Resolved", <Time iso={inc.resolved_at} />],
             ]} />
             {inc.resolution_note && <p><strong>Resolution:</strong> {inc.resolution_note}</p>}
@@ -204,4 +206,53 @@ export function IncidentView() {
       </div>
     </>
   );
+}
+
+type AtRisk = { sku: string; description: string; severity: string; days_of_cover: number | null; available: number; unit: string };
+type TopLot = { lot_number: string; sku: string; supplier_code: string | null; supplier_name: string | null; share: number };
+
+/** Evidence recorded by the business rules (defect spike, stock-out risk). Values are system-computed. */
+function BusinessEvidence({ details }: { details: Record<string, unknown> }) {
+  const pct = (v: unknown) => (typeof v === "number" ? `${(v * 100).toFixed(1)} %` : "—");
+  if (details.rule === "defect_spike") {
+    const codes = (details.top_defect_codes ?? []) as { defect_code: string; units: number; share: number }[];
+    const lot = details.top_lot as TopLot | null;
+    return (
+      <Card title="Defect spike">
+        <KeyValues items={[
+          ["Defect rate", pct(details.defect_rate)],
+          ["Sampled", `${String(details.defective_units)} defective of ${String(details.sampled_units)} (${String(details.inspections)} inspections, last ${String(details.window_hours)} h)`],
+          ["Top lot", lot ? `${lot.lot_number} (${lot.sku}) · ${pct(lot.share)} of defects` : null],
+          ["Supplier", lot?.supplier_name ? `${lot.supplier_name} (${lot.supplier_code})` : null],
+        ]} />
+        <h3>Defect codes</h3>
+        <ul className="findings">
+          {codes.map((c) => <li key={c.defect_code}><span className="mono">{c.defect_code}</span> · {c.units} units · {pct(c.share)}</li>)}
+        </ul>
+      </Card>
+    );
+  }
+  if (details.rule === "stockout_risk") {
+    const items = (details.items ?? []) as AtRisk[];
+    return (
+      <Card title={`Stock-out risk (as of ${String(details.as_of)})`}>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Item</th><th>Risk</th><th>Available</th><th>Days of cover</th></tr></thead>
+            <tbody>
+              {items.map((i) => (
+                <tr key={i.sku}>
+                  <td><span className="mono">{i.sku}</span> <span className="muted">{i.description}</span></td>
+                  <td><Badge value={i.severity} /></td>
+                  <td>{i.available.toLocaleString()} {i.unit}</td>
+                  <td>{i.days_of_cover ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    );
+  }
+  return <Card title="Evidence"><JsonBlock value={details} /></Card>;
 }

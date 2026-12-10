@@ -137,3 +137,67 @@ def test_audit_log_is_isolated(client: Any, auth: Callable[..., dict[str, str]])
     )
     events = client.get("/api/v1/audit-events", headers=auth("auditor", B), params={"limit": 200}).json()["items"]
     assert not any(e["details"].get("after", {}).get("model") == "Audit-Probe" for e in events)
+
+
+# ---------------------------------------------------------------- M5 operations domains
+
+# (list path, detail path template, extra list params). The executive reads all of them, org-wide.
+OPS = [
+    ("production-orders", "production-orders/{}", {}),
+    ("quality-inspections", "quality-inspections/{}", {}),
+    ("defects", "defects/{}", {}),
+    ("suppliers", "suppliers/{}", {}),
+    ("purchase-orders", "purchase-orders/{}", {}),
+    ("inventory", "inventory/{}", {}),
+]
+
+
+@pytest.mark.parametrize(("path", "detail", "params"), OPS)
+def test_operations_resources_are_isolated(
+    client: Any, auth: Callable[..., dict[str, str]], path: str, detail: str, params: dict[str, Any]
+) -> None:
+    a, b = auth("executive", A), auth("executive", B)
+    ours = {i["id"] for i in client.get(f"/api/v1/{path}", headers=a, params={"limit": 200, **params}).json()["items"]}
+    theirs = {
+        i["id"] for i in client.get(f"/api/v1/{path}", headers=b, params={"limit": 200, **params}).json()["items"]
+    }
+    assert ours and theirs and not ours & theirs
+    foreign = next(iter(ours))
+    r = client.get(f"/api/v1/{detail.format(foreign)}", headers=b)
+    assert r.status_code == 404 and r.headers["content-type"] == "application/problem+json"
+
+
+def test_operations_writes_cannot_reference_foreign_rows(client: Any, auth: Callable[..., dict[str, str]]) -> None:
+    a = auth("supply_chain_manager", A)
+    item = client.get("/api/v1/inventory", headers=a, params={"limit": 1}).json()["items"][0]
+    order = client.get("/api/v1/production-orders", headers=auth("executive", A), params={"limit": 1}).json()["items"][
+        0
+    ]
+    b_scm = auth("supply_chain_manager", B)
+    r = client.post(
+        "/api/v1/inventory-adjustments",
+        headers=b_scm,
+        json={"inventory_item_id": item["id"], "quantity_delta": 1, "reason": "cross-tenant probe"},
+    )
+    assert r.status_code == 404
+    r = client.post(
+        "/api/v1/purchase-requests",
+        headers=b_scm,
+        json={
+            "supplier_id": item["preferred_supplier_id"],
+            "factory_id": item["factory_id"],
+            "lines": [{"inventory_item_id": item["id"], "quantity": 1}],
+            "reason": "cross-tenant probe",
+        },
+    )
+    assert r.status_code == 404
+    r = client.post(
+        "/api/v1/schedule-changes",
+        headers=auth("plant_manager", B),
+        json={"production_order_id": order["id"], "new_priority": 1, "reason": "cross-tenant probe"},
+    )
+    assert r.status_code == 404
+    pareto = client.get("/api/v1/defects/pareto", headers=auth("executive", B), params={"group_by": "supplier"})
+    assert pareto.status_code == 200
+    ours = {s["id"] for s in client.get("/api/v1/suppliers", headers=auth("executive", A)).json()["items"]}
+    assert not {row["key"] for row in pareto.json()} & ours

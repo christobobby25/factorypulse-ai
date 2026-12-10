@@ -45,6 +45,7 @@ PREFIX = "sb:"
 # Postgres queue name -> Service Bus entity: ("queue", name) or ("subscription", topic, subscription).
 ENTITIES: dict[str, tuple[str, ...]] = {
     "correlator": ("subscription", "anomalies", "correlator"),
+    "business-rules": ("subscription", "business-events", "business-rules"),
     "agent-tasks": ("queue", "agent-tasks"),
     "action-execution": ("queue", "action-execution"),
 }

@@ -142,6 +142,7 @@ class IncidentOut(BaseModel):
     title: str
     status: str
     severity: str
+    category: str = Field(description="EQUIPMENT (telemetry), QUALITY, SUPPLY or PRODUCTION (business rules)")
     anomaly_types: list[str]
     machine_ids: list[uuid.UUID]
     anomaly_count: int
@@ -155,6 +156,9 @@ class IncidentOut(BaseModel):
 
 class IncidentDetailOut(IncidentOut):
     anomalies: list[AnomalyOut]
+    details: dict[str, Any] = Field(
+        default_factory=dict, description="Business-rule evidence (defect mix, lot, supplier, at-risk items)"
+    )
 
 
 class IncidentUpdate(BaseModel):
@@ -476,6 +480,7 @@ async def list_incidents(
     min_severity: Severity | None,
     cursor: str | None,
     limit: int,
+    category: str | None = None,
 ) -> Page[Incident]:
     stmt = select(Incident)
     predicate = scope_filter(Incident.scope_path, ctx.principal.allowed_paths("incident:read"), include_ancestors=True)
@@ -494,6 +499,8 @@ async def list_incidents(
         stmt = stmt.where(Incident.status != IncidentStatus.RESOLVED.value)
     if min_severity:
         stmt = stmt.where(Incident.severity.in_([s.value for s in Severity if s.rank >= min_severity.rank]))
+    if category:
+        stmt = stmt.where(Incident.category == category)
     stmt = _newest_first(stmt, Incident.opened_at, Incident.id, cursor, limit)
     rows = list((await ctx.session.execute(stmt)).scalars())
     return _page(rows, limit, lambda i: (i.opened_at, i.id))
@@ -514,7 +521,11 @@ async def get_incident(ctx: Ctx, incident_id: uuid.UUID) -> IncidentDetailOut:
         stmt = stmt.where(predicate)
     anomalies = (await ctx.session.execute(stmt.order_by(MachineAnomaly.window_start).limit(500))).scalars()
     return IncidentDetailOut.model_validate(
-        {**IncidentOut.model_validate(row).model_dump(), "anomalies": [AnomalyOut.model_validate(a) for a in anomalies]}
+        {
+            **IncidentOut.model_validate(row).model_dump(),
+            "anomalies": [AnomalyOut.model_validate(a) for a in anomalies],
+            "details": row.details or {},
+        }
     )
 
 

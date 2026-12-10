@@ -213,6 +213,7 @@ DEMO_ROLES: list[tuple[str, str, str]] = [
     ("data_analyst", "org", "Data Analyst"),
     ("executive", "org", "Executive"),
     ("auditor", "org", "Auditor"),
+    ("erp_integration", "org", "ERP Integration (service)"),
 ]
 
 
@@ -221,4 +222,51 @@ TECHNICIANS: list[tuple[str, list[str], str]] = [
     ("Technician A", ["mechanical", "hydraulics"], "DAY"),
     ("Technician B", ["electrical", "controls"], "DAY"),
     ("Technician C", ["mechanical", "thermal"], "SWING"),
+]
+
+
+# ---------------------------------------------------------------- operations domains (M5)
+
+# (code, name, country, lead_time_days, on_time_rate, quality_rating) — one supply base per organization
+SUPPLIERS: list[tuple[str, str, str, int, float, float]] = [
+    ("SUP-001", "Northfield Steel Supply", "US", 7, 0.97, 4.5),
+    ("SUP-002", "Rheinmetall Bar Stock", "DE", 14, 0.94, 4.4),
+    ("SUP-003", "Polaris Polymers", "FI", 10, 0.96, 4.6),
+    ("SUP-004", "Keystone Fasteners", "US", 5, 0.98, 4.2),
+    ("SUP-005", "Meridian Bearings", "JP", 21, 0.92, 4.7),
+    ("SUP-006", "Atlas Coatings", "MX", 9, 0.95, 4.0),
+    ("SUP-007", "Vistula Packaging", "PL", 6, 0.97, 4.1),
+    ("SUP-008", "Hanseong Electronics", "KR", 18, 0.93, 4.3),
+]
+
+# (sku, description, item_type, unit, unit_cost, daily_usage, supplier index, families that consume it)
+MATERIALS: list[tuple[str, str, str, str, float, float, int, tuple[str, ...]]] = [
+    ("RM-STL-4140", "4140 alloy steel bar, 40 mm", "RAW_MATERIAL", "kg", 2.80, 900.0, 0, ("Precision Shafts",)),
+    ("RM-STL-1018", "1018 cold-rolled steel coil", "RAW_MATERIAL", "kg", 1.60, 1200.0, 1, ("Stamped Brackets",)),
+    ("RM-PA66-GF30", "PA66 GF30 polymer resin", "RAW_MATERIAL", "kg", 4.20, 650.0, 2, ("Polymer Housings",)),
+    ("CP-BRG-6204", "Deep-groove ball bearing 6204", "COMPONENT", "ea", 3.10, 400.0, 4, ("Precision Shafts",)),
+    ("CP-FST-M8", "M8 flange bolt, zinc plated", "COMPONENT", "ea", 0.12, 3000.0, 3, ("Stamped Brackets",)),
+    ("CP-PCB-CTRL", "Controller PCB assembly", "COMPONENT", "ea", 18.50, 150.0, 7, ("Polymer Housings",)),
+    ("RM-PWD-BLK", "Black powder coat", "RAW_MATERIAL", "kg", 9.40, 60.0, 5, ("Stamped Brackets",)),
+    ("PK-CTN-M", "Shipping carton, medium", "COMPONENT", "ea", 0.65, 800.0, 6, ()),
+    ("SP-SPN-BRG", "Spindle bearing kit (spare)", "SPARE_PART", "ea", 420.00, 0.2, 4, ()),
+]
+
+# Finished goods per product family: (sku prefix, units per batch)
+PRODUCTS: dict[str, tuple[str, int]] = {
+    "Precision Shafts": ("FG-SHAFT", 600),
+    "Stamped Brackets": ("FG-BRKT", 1500),
+    "Polymer Housings": ("FG-HSG", 900),
+}
+
+# (code, category, severity, weight) — baseline defect mix (scenarios skew it)
+DEFECT_CODES: list[tuple[str, str, str, int]] = [
+    ("DIM-OD-OOT", "DIMENSIONAL", "MAJOR", 5),
+    ("DIM-LEN", "DIMENSIONAL", "MINOR", 4),
+    ("SRF-SCRATCH", "SURFACE", "MINOR", 6),
+    ("SRF-PAINT-RUN", "SURFACE", "MINOR", 3),
+    ("MAT-INCLUSION", "MATERIAL", "MAJOR", 2),
+    ("MAT-SHORT-SHOT", "MATERIAL", "MAJOR", 2),
+    ("ASM-MISSING-FST", "ASSEMBLY", "CRITICAL", 1),
+    ("FUN-LEAK", "FUNCTIONAL", "CRITICAL", 1),
 ]

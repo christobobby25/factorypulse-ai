@@ -9,14 +9,14 @@ approvals counted before APPROVED (trigger), and agents can never decide (decisi
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from opentelemetry.trace import SpanKind
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from sqlalchemy import and_, exists, func, or_, select
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from sqlalchemy import and_, cast, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from factorypulse.authz.engine import ActorType
@@ -34,10 +34,20 @@ from factorypulse.db.models import (
     AgentRun,
     ApprovalDecision,
     ApprovalRequest,
+    Factory,
     Incident,
+    InventoryItem,
+    InventoryMovement,
+    Ltree,
     Machine,
     MachineAnomaly,
     MachineShutdown,
+    Organization,
+    ProductionLine,
+    ProductionOrder,
+    PurchaseOrder,
+    RoleAssignment,
+    Supplier,
     User,
     WorkOrder,
 )
@@ -52,9 +62,15 @@ from factorypulse.events.models import ActionExecute, ApprovalDecided, ApprovalR
 SOURCE = "/factorypulse/api/approvals"
 OPEN_WO_STATUSES = ("REQUESTED", "APPROVED", "SCHEDULED", "IN_PROGRESS")
 SUPPORTING_ANOMALY_WINDOW = timedelta(hours=24)
+SENIOR_ROLES = ["plant_manager"]  # matrix notes 6 and 11: "requires Plant Manager approval"
+DEFAULT_PURCHASE_LIMITS = {"supply_chain_manager": 25_000.0, "plant_manager": 250_000.0}
+DEFAULT_ADJUSTMENT_VALUE_LIMIT = 5_000.0
+UNLIMITED_PURCHASE_ROLES = ("org_admin",)
+OPEN_ORDER_STATUSES = ("PLANNED", "RELEASED", "IN_PROGRESS", "ON_HOLD")
+AGENT_PURCHASE_MAX_DAYS = 90  # doc 06 §5.4: purchase quantity at most 3 months of typical usage
 
 
-# ------------------------------------------------------------------ action types
+# ------------------------------------------------------------------ payloads
 
 
 class WorkOrderPayload(BaseModel):
@@ -73,45 +89,80 @@ class ShutdownPayload(BaseModel):
     reason: str = Field(min_length=3, max_length=2000)
 
 
+class SchedulePayload(BaseModel):
+    """Move, re-line or re-prioritise one production order. Duration is kept when the start moves."""
+
+    model_config = ConfigDict(extra="forbid")
+    production_order_id: uuid.UUID
+    new_planned_start: datetime | None = None
+    new_line_id: uuid.UUID | None = None
+    new_priority: int | None = Field(default=None, ge=1, le=5)
+    reason: str = Field(min_length=3, max_length=2000)
+
+    @model_validator(mode="after")
+    def _changes_something(self) -> SchedulePayload:
+        if self.new_planned_start is None and self.new_line_id is None and self.new_priority is None:
+            raise ValueError("Give at least one of new_planned_start, new_line_id, new_priority")
+        if self.new_planned_start is not None and self.new_planned_start.tzinfo is None:
+            raise ValueError("new_planned_start must include a time zone")
+        return self
+
+
+class PurchaseLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    inventory_item_id: uuid.UUID
+    quantity: float = Field(gt=0, le=1_000_000)
+    unit_price: float | None = Field(default=None, ge=0, le=1_000_000)  # default: the item's standard cost
+
+
+class PurchasePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    supplier_id: uuid.UUID
+    factory_id: uuid.UUID
+    lines: list[PurchaseLine] = Field(min_length=1, max_length=50)
+    reason: str = Field(min_length=3, max_length=2000)
+
+    @model_validator(mode="after")
+    def _distinct_items(self) -> PurchasePayload:
+        if len({line.inventory_item_id for line in self.lines}) != len(self.lines):
+            raise ValueError("Each inventory item may appear once")
+        return self
+
+
+class AdjustmentPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    inventory_item_id: uuid.UUID
+    quantity_delta: float = Field(ge=-1_000_000, le=1_000_000)
+    reason: str = Field(min_length=3, max_length=2000)
+
+    @model_validator(mode="after")
+    def _nonzero(self) -> AdjustmentPayload:
+        if self.quantity_delta == 0:
+            raise ValueError("quantity_delta must not be zero")
+        return self
+
+
+# ------------------------------------------------------------------ action types
+
+
 @dataclass(frozen=True)
-class ActionSpec:
-    action_type: str
-    payload_model: type[BaseModel]
-    request_permission: str  # needed (with approval_request:create) to submit
-    approve_permission: str  # needed at decision time, over the request's scope
-    expiry: timedelta
-    risk: Callable[[Any], Severity]
-    title: Callable[[Any, Machine], str]
-    needs_supporting_anomaly: Severity  # agent proposals: minimum severity of a recent anomaly on the machine
+class Assessment:
+    """What a request is about and the rules that apply to it, fixed when it is submitted."""
 
+    target_type: str  # machine | production_order | factory | inventory_item
+    target_id: uuid.UUID
+    target_path: str  # requester permissions are checked here
+    scope_path: str  # approvers need the approve permission here (may be escalated above the target)
+    title: str
+    risk: Severity
+    machine: Machine | None = None
+    amount: float | None = None
+    required_approvals: int = 1
+    policy: dict[str, Any] = field(default_factory=dict)
 
-def _with_tag(title: str, asset_tag: str) -> str:
-    return title if asset_tag in title else f"{title} — {asset_tag}"
-
-
-ACTIONS: dict[str, ActionSpec] = {
-    "MAINTENANCE_WORK_ORDER": ActionSpec(
-        action_type="MAINTENANCE_WORK_ORDER",
-        payload_model=WorkOrderPayload,
-        request_permission="maintenance_work_order:read",
-        approve_permission="maintenance_work_order:approve",
-        expiry=timedelta(hours=24),
-        risk=lambda p: {"P1": Severity.HIGH, "P2": Severity.MEDIUM}.get(p.priority, Severity.LOW),
-        title=lambda p, m: f"Work order ({p.priority}): {_with_tag(p.title, m.asset_tag)}",
-        needs_supporting_anomaly=Severity.LOW,
-    ),
-    "MACHINE_SHUTDOWN": ActionSpec(
-        action_type="MACHINE_SHUTDOWN",
-        payload_model=ShutdownPayload,
-        request_permission="machine_shutdown:read",
-        approve_permission="machine_shutdown:approve",
-        expiry=timedelta(hours=1),
-        risk=lambda p: Severity.HIGH,
-        title=lambda p, m: f"Shut down {m.name} ({m.asset_tag})",
-        needs_supporting_anomaly=Severity.HIGH,
-    ),
-}
-DEFERRED_ACTIONS = ("SCHEDULE_CHANGE", "PURCHASE_REQUEST", "INVENTORY_ADJUSTMENT")  # M6
+    @property
+    def factory_path(self) -> str:
+        return ".".join(self.target_path.split(".")[:2])
 
 
 @dataclass(frozen=True)
@@ -121,6 +172,308 @@ class AgentOrigin:
     run_id: uuid.UUID
     initiating_user_id: uuid.UUID | None
     evidence_refs: frozenset[str] = field(default_factory=frozenset)
+
+
+Assess = Callable[[Ctx, Any], Awaitable[Assessment]]
+AgentCheck = Callable[[Ctx, "ActionSpec", Any, Assessment], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class ActionSpec:
+    action_type: str
+    payload_model: type[BaseModel]
+    request_permission: str  # needed (with approval_request:create) over the target to submit
+    approve_permission: str  # needed at decision time, over the request's scope
+    expiry: timedelta
+    assess: Assess
+    agent_check: AgentCheck  # deterministic validators for agent proposals (doc 06 §5.4)
+    result_type: str  # resource the executor creates or changes
+
+
+def _with_tag(title: str, asset_tag: str) -> str:
+    return title if asset_tag in title else f"{title} — {asset_tag}"
+
+
+async def _org_settings(ctx: Ctx) -> dict[str, Any]:
+    org = await ctx.session.get(Organization, ctx.org_id)
+    return dict(org.settings or {}) if org is not None else {}
+
+
+def purchase_limit(ctx: Ctx, settings: dict[str, Any], path: str) -> float | None:
+    """The caller's purchase approval limit at ``path`` (matrix note 9): the highest limit among the roles through
+    which they hold ``purchase_order:approve`` there. ``None`` = no approval rights; ``inf`` = no limit."""
+    roles = {r for r in ctx.principal.roles_granting("purchase_order:approve", path) if r}
+    if not roles:
+        return None
+    if roles & set(UNLIMITED_PURCHASE_ROLES):
+        return float("inf")
+    limits = {**DEFAULT_PURCHASE_LIMITS, **settings.get("purchase_approval_limits", {})}
+    return max(float(limits.get(r, 0)) for r in roles)
+
+
+async def _assess_machine_action(ctx: Ctx, data: Any, risk: Severity, title: str) -> Assessment:
+    machine: Machine = await load_asset(ctx, KINDS["machine"], data.machine_id)
+    path = str(machine.scope_path)
+    return Assessment("machine", machine.id, path, path, title.format(m=machine), risk, machine=machine)
+
+
+async def _assess_work_order(ctx: Ctx, data: WorkOrderPayload) -> Assessment:
+    machine: Machine = await load_asset(ctx, KINDS["machine"], data.machine_id)
+    risk = {"P1": Severity.HIGH, "P2": Severity.MEDIUM}.get(data.priority, Severity.LOW)
+    path = str(machine.scope_path)
+    title = f"Work order ({data.priority}): {_with_tag(data.title, machine.asset_tag)}"
+    return Assessment("machine", machine.id, path, path, title, risk, machine=machine)
+
+
+async def _assess_shutdown(ctx: Ctx, data: ShutdownPayload) -> Assessment:
+    return await _assess_machine_action(ctx, data, Severity.HIGH, "Shut down {m.name} ({m.asset_tag})")
+
+
+async def _assess_schedule(ctx: Ctx, data: SchedulePayload) -> Assessment:
+    order = await ctx.session.get(ProductionOrder, data.production_order_id)
+    if order is None or not ctx.principal.can_see("production_order:read", order.scope_path):
+        raise NotFoundError("Production order not found")
+    if order.status not in OPEN_ORDER_STATUSES:
+        raise ValidationProblem(f"Production order {order.order_number} is {order.status}")
+    order_path = str(order.scope_path)
+    factory_path = ".".join(order_path.split(".")[:2])
+    changes: list[str] = []
+    escalations: list[str] = []
+    if data.new_line_id is not None and data.new_line_id != order.line_id:
+        line: ProductionLine = await load_asset(ctx, KINDS["line"], data.new_line_id)
+        if not str(line.scope_path).startswith(factory_path + "."):
+            raise ValidationProblem("The new line is in another factory")
+        changes.append(f"to {line.code}")
+        escalations.append("moves the order to another line")
+    start = data.new_planned_start or order.planned_start
+    end = start + (order.planned_end - order.planned_start)
+    if data.new_planned_start is not None and data.new_planned_start != order.planned_start:
+        changes.append(f"start {data.new_planned_start:%Y-%m-%d %H:%M} UTC")
+        if end > order.due_at:
+            escalations.append(f"ends after the due date ({order.due_at:%Y-%m-%d %H:%M} UTC)")
+    if data.new_priority is not None and data.new_priority != order.priority:
+        changes.append(f"priority {order.priority} → {data.new_priority}")
+    if not changes:
+        raise ValidationProblem("The request does not change the order")
+    policy: dict[str, Any] = {"target_version": order.version}
+    if escalations:  # matrix note 6: beyond one line's own schedule, a Plant Manager decides
+        policy |= {"senior_roles": SENIOR_ROLES, "senior_reason": "The change " + " and ".join(escalations)}
+    risk = Severity.HIGH if escalations else (Severity.MEDIUM if data.new_planned_start else Severity.LOW)
+    return Assessment(
+        "production_order",
+        order.id,
+        order_path,
+        factory_path if escalations else order_path,
+        f"Reschedule {order.order_number} ({order.sku}): {', '.join(changes)}",
+        risk,
+        policy=policy,
+    )
+
+
+async def _assess_purchase(ctx: Ctx, data: PurchasePayload) -> Assessment:
+    factory: Factory = await load_asset(ctx, KINDS["factory"], data.factory_id)
+    path = str(factory.scope_path)
+    supplier = await ctx.session.get(Supplier, data.supplier_id)
+    if supplier is None or not ctx.principal.can_see("supplier:read", supplier.scope_path):
+        raise NotFoundError("Supplier not found")
+    if supplier.status == "INACTIVE":
+        raise ValidationProblem(f"Supplier {supplier.code} is inactive")
+    ids = [line.inventory_item_id for line in data.lines]
+    items = {
+        i.id: i for i in (await ctx.session.execute(select(InventoryItem).where(InventoryItem.id.in_(ids)))).scalars()
+    }
+    amount = 0.0
+    for line in data.lines:
+        item = items.get(line.inventory_item_id)
+        if item is None or item.factory_id != factory.id:
+            raise ValidationProblem(f"Inventory item {line.inventory_item_id} is not stocked at {factory.code}")
+        amount += line.quantity * (line.unit_price if line.unit_price is not None else item.unit_cost)
+    amount = round(amount, 2)
+    creating_roles = {r for r in ctx.principal.roles_granting("purchase_order:create", path) if r}
+    spare_parts_only = bool(creating_roles) and creating_roles <= {"maintenance_manager"}  # matrix note 10
+    if spare_parts_only and any(items[line.inventory_item_id].item_type != "SPARE_PART" for line in data.lines):
+        raise ForbiddenError("Maintenance managers may requisition spare parts only")
+    settings = await _org_settings(ctx)
+    limits = {**DEFAULT_PURCHASE_LIMITS, **settings.get("purchase_approval_limits", {})}
+    own_limit = purchase_limit(ctx, settings, path)
+    # Matrix note 9: above the requester's own limit, two people approve; agents and requesters without approval
+    # rights get a second approver above the largest delegated limit.
+    threshold = own_limit if own_limit is not None else max(float(v) for v in limits.values())
+    required = 2 if amount > threshold else 1
+    risk = Severity.HIGH if amount > 100_000 else Severity.MEDIUM if amount > 25_000 else Severity.LOW
+    n = len(data.lines)
+    return Assessment(
+        "factory",
+        factory.id,
+        path,
+        path,
+        f"Purchase from {supplier.name}: {n} line{'s' if n > 1 else ''}, {amount:,.2f} for {factory.code}",
+        risk,
+        amount=amount,
+        required_approvals=required,
+        policy={"approval_limit": "purchase_approval_limits"},
+    )
+
+
+async def _assess_adjustment(ctx: Ctx, data: AdjustmentPayload) -> Assessment:
+    item = await ctx.session.get(InventoryItem, data.inventory_item_id)
+    if item is None or not ctx.principal.can_see("inventory_item:read", item.scope_path):
+        raise NotFoundError("Inventory item not found")
+    if item.quantity_on_hand + data.quantity_delta < 0:
+        raise ValidationProblem(f"Only {item.quantity_on_hand:g} {item.unit} of {item.sku} on hand")
+    value = round(abs(data.quantity_delta) * item.unit_cost, 2)
+    settings = await _org_settings(ctx)
+    limit = float(settings.get("inventory_adjustment_value_limit", DEFAULT_ADJUSTMENT_VALUE_LIMIT))
+    policy: dict[str, Any] = {}
+    required = 1
+    if value > limit:  # matrix note 11: above the value limit a Plant Manager approves as well
+        required = 2
+        policy = {"senior_roles": SENIOR_ROLES, "senior_reason": f"The adjustment's value exceeds {limit:,.0f}"}
+    path = str(item.scope_path)
+    sign = "+" if data.quantity_delta > 0 else ""
+    return Assessment(
+        "inventory_item",
+        item.id,
+        path,
+        path,
+        f"Adjust {item.sku} by {sign}{data.quantity_delta:g} {item.unit} (value {value:,.2f})",
+        Severity.HIGH if value > limit else Severity.MEDIUM if data.quantity_delta < 0 else Severity.LOW,
+        amount=value,
+        required_approvals=required,
+        policy=policy,
+    )
+
+
+async def _pending_for_target(ctx: Ctx, spec: ActionSpec, target_id: uuid.UUID) -> None:
+    pending = (
+        await ctx.session.execute(
+            select(ApprovalRequest.id).where(
+                ApprovalRequest.target_id == target_id,
+                ApprovalRequest.action_type == spec.action_type,
+                ApprovalRequest.status.in_(("PENDING", "APPROVED")),
+            )
+        )
+    ).scalar()
+    if pending is not None:
+        raise ConflictError(f"An open {spec.action_type} request for this {spec.result_type} exists ({pending})")
+
+
+async def _agent_check_machine(ctx: Ctx, spec: ActionSpec, data: Any, a: Assessment) -> None:
+    severity = Severity.HIGH if spec.action_type == "MACHINE_SHUTDOWN" else Severity.LOW
+    since = datetime.now(UTC) - SUPPORTING_ANOMALY_WINDOW
+    severities = [s.value for s in Severity if s.rank >= severity.rank]
+    supported = (
+        await ctx.session.execute(
+            select(
+                exists().where(
+                    MachineAnomaly.machine_id == a.target_id,
+                    MachineAnomaly.window_start >= since,
+                    MachineAnomaly.severity.in_(severities),
+                )
+            )
+        )
+    ).scalar_one()
+    if not supported:
+        raise ValidationProblem(f"No {severity.value}+ anomaly on this machine in the last 24 h supports the proposal")
+    await _pending_for_target(ctx, spec, a.target_id)
+    if spec.action_type == "MAINTENANCE_WORK_ORDER":
+        open_wo = (
+            await ctx.session.execute(
+                select(WorkOrder.wo_number).where(
+                    WorkOrder.machine_id == a.target_id, WorkOrder.status.in_(OPEN_WO_STATUSES)
+                )
+            )
+        ).scalar()
+        if open_wo is not None:
+            raise ConflictError(f"Machine already has an open work order ({open_wo})")
+
+
+async def _agent_check_target(ctx: Ctx, spec: ActionSpec, data: Any, a: Assessment) -> None:
+    await _pending_for_target(ctx, spec, a.target_id)
+
+
+async def _agent_check_purchase(ctx: Ctx, spec: ActionSpec, data: PurchasePayload, a: Assessment) -> None:
+    ids = [line.inventory_item_id for line in data.lines]
+    items = {
+        i.id: i for i in (await ctx.session.execute(select(InventoryItem).where(InventoryItem.id.in_(ids)))).scalars()
+    }
+    for line in data.lines:
+        item = items[line.inventory_item_id]
+        ceiling = item.daily_usage * AGENT_PURCHASE_MAX_DAYS
+        if line.quantity > ceiling:
+            raise ValidationProblem(
+                f"{item.sku}: {line.quantity:g} exceeds three months of typical usage ({ceiling:g} {item.unit})"
+            )
+        if line.unit_price is not None and line.unit_price > item.unit_cost * 1.5:
+            raise ValidationProblem(f"{item.sku}: unit price is more than 150 % of the standard cost")
+    open_for_item = (
+        await ctx.session.execute(
+            select(ApprovalRequest.id).where(
+                ApprovalRequest.action_type == "PURCHASE_REQUEST",
+                ApprovalRequest.status.in_(("PENDING", "APPROVED")),
+                or_(*[ApprovalRequest.payload["lines"].contains([{"inventory_item_id": str(i)}]) for i in ids]),
+            )
+        )
+    ).scalar()
+    if open_for_item is not None:
+        raise ConflictError(f"An open purchase request already covers one of these items ({open_for_item})")
+
+
+ACTIONS: dict[str, ActionSpec] = {
+    spec.action_type: spec
+    for spec in (
+        ActionSpec(
+            "MAINTENANCE_WORK_ORDER",
+            WorkOrderPayload,
+            "maintenance_work_order:read",
+            "maintenance_work_order:approve",
+            timedelta(hours=24),
+            _assess_work_order,
+            _agent_check_machine,
+            "maintenance_work_order",
+        ),
+        ActionSpec(
+            "MACHINE_SHUTDOWN",
+            ShutdownPayload,
+            "machine_shutdown:read",
+            "machine_shutdown:approve",
+            timedelta(hours=1),
+            _assess_shutdown,
+            _agent_check_machine,
+            "machine_shutdown",
+        ),
+        ActionSpec(
+            "SCHEDULE_CHANGE",
+            SchedulePayload,
+            "production_schedule:read",
+            "production_schedule:approve",
+            timedelta(hours=8),
+            _assess_schedule,
+            _agent_check_target,
+            "production_order",
+        ),
+        ActionSpec(
+            "PURCHASE_REQUEST",
+            PurchasePayload,
+            "purchase_order:create",
+            "purchase_order:approve",
+            timedelta(hours=72),
+            _assess_purchase,
+            _agent_check_purchase,
+            "purchase_order",
+        ),
+        ActionSpec(
+            "INVENTORY_ADJUSTMENT",
+            AdjustmentPayload,
+            "inventory_adjustment:create",
+            "inventory_adjustment:approve",
+            timedelta(hours=72),
+            _assess_adjustment,
+            _agent_check_target,
+            "inventory_movement",
+        ),
+    )
+}
 
 
 # ------------------------------------------------------------------ schemas
@@ -158,6 +511,10 @@ class ApprovalOut(BaseModel):
     status: str
     risk_level: str
     required_approvals: int
+    target_type: str
+    target_id: uuid.UUID
+    amount: float | None
+    policy: dict[str, Any]
     machine_id: uuid.UUID | None
     incident_id: uuid.UUID | None
     payload: dict[str, Any]
@@ -186,9 +543,13 @@ class ApprovalDetailOut(ApprovalOut):
     approvals_count: int
     can_decide: bool
     cannot_decide_reason: str | None
+    can_approve: bool
+    cannot_approve_reason: str | None
     agent_run: AgentRunRef | None
     work_order_id: uuid.UUID | None
     shutdown_id: uuid.UUID | None
+    purchase_order_id: uuid.UUID | None
+    inventory_movement_id: uuid.UUID | None
 
 
 # ------------------------------------------------------------------ create
@@ -207,8 +568,6 @@ async def create_request(
 ) -> ApprovalRequest:
     spec = ACTIONS.get(action_type)
     if spec is None:
-        if action_type in DEFERRED_ACTIONS:
-            raise ValidationProblem(f"{action_type} approvals are not available yet (milestone 6)")
         raise ValidationProblem(f"Unknown action type {action_type}")
     try:
         data: Any = spec.payload_model.model_validate(payload)
@@ -216,18 +575,18 @@ async def create_request(
         errors = [{"loc": ["payload", *e["loc"]], "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
         raise ValidationProblem("Invalid payload", errors=errors) from exc
 
-    machine: Machine = await load_asset(ctx, KINDS["machine"], data.machine_id)
-    await require(ctx, "approval_request:create", machine.scope_path, "approval_request", None)
-    await require(ctx, spec.request_permission, machine.scope_path, "approval_request", None)
+    a = await spec.assess(ctx, data)
+    await require(ctx, "approval_request:create", a.target_path, "approval_request", None)
+    await require(ctx, spec.request_permission, a.target_path, "approval_request", None)
 
     incident: Incident | None = None
     if incident_id is not None:
         incident = await ctx.session.get(Incident, incident_id)
         if incident is None or not ctx.principal.can_see("incident:read", incident.scope_path):
             raise NotFoundError("Incident not found")
-        factory_path = ".".join(str(incident.scope_path).split(".")[:2])
-        if not str(machine.scope_path).startswith(factory_path + "."):
-            raise ValidationProblem("The machine is not in the incident's factory")
+        incident_factory = ".".join(str(incident.scope_path).split(".")[:2])
+        if a.factory_path != incident_factory:
+            raise ValidationProblem(f"The {a.target_type.replace('_', ' ')} is not in the incident's factory")
 
     if idempotency_key:
         existing = (
@@ -237,19 +596,24 @@ async def create_request(
             return existing
 
     if agent is not None:
-        await _validate_agent_proposal(ctx, spec, machine, incident, agent, evidence or [])
+        _check_agent_evidence(agent, evidence or [])
+        await spec.agent_check(ctx, spec, data, a)
 
     is_user = ctx.principal.actor_type == ActorType.USER
     row = ApprovalRequest(
         organization_id=ctx.org_id,
         action_type=action_type,
-        title=spec.title(data, machine)[:300],
-        scope_path=machine.scope_path,
-        machine_id=machine.id,
+        title=a.title[:300],
+        scope_path=a.scope_path,
+        machine_id=a.machine.id if a.machine else None,
+        target_type=a.target_type,
+        target_id=a.target_id,
+        amount=a.amount,
+        policy=a.policy,
         incident_id=incident_id,
         payload=data.model_dump(mode="json"),
-        risk_level=spec.risk(data).value,
-        required_approvals=1,
+        risk_level=a.risk.value,
+        required_approvals=a.required_approvals,
         requested_by_user_id=ctx.principal.user_id if is_user else None,
         proposed_by_agent_run_id=agent.run_id if agent else None,
         initiating_user_id=agent.initiating_user_id if agent else ctx.principal.user_id,
@@ -274,7 +638,9 @@ async def create_request(
         details={
             "action_type": action_type,
             "risk_level": row.risk_level,
-            "machine_id": str(machine.id),
+            "target": f"{a.target_type}:{a.target_id}",
+            "amount": a.amount,
+            "required_approvals": a.required_approvals,
             "agent_run_id": str(agent.run_id) if agent else None,
         },
     )
@@ -300,54 +666,14 @@ async def create_request(
     return row
 
 
-async def _validate_agent_proposal(
-    ctx: Ctx, spec: ActionSpec, machine: Machine, incident: Incident | None, agent: AgentOrigin, evidence: list[Any]
-) -> None:
-    """Deterministic action validators (doc 06 §5.4). They run whatever the model claims."""
+def _check_agent_evidence(agent: AgentOrigin, evidence: list[Any]) -> None:
+    """Every agent proposal cites tool results from its own run (doc 06 §5.4-5)."""
     cited = {str(e["ref"]) if isinstance(e, dict) else str(e) for e in evidence}
     if not cited:
         raise ValidationProblem("A proposal must cite evidence (tool results) from this run")
     unknown = cited - agent.evidence_refs
     if unknown:
         raise ValidationProblem(f"Evidence references not produced by this run: {sorted(unknown)[:5]}")
-    since = datetime.now(UTC) - SUPPORTING_ANOMALY_WINDOW
-    severities = [s.value for s in Severity if s.rank >= spec.needs_supporting_anomaly.rank]
-    supported = (
-        await ctx.session.execute(
-            select(
-                exists().where(
-                    MachineAnomaly.machine_id == machine.id,
-                    MachineAnomaly.window_start >= since,
-                    MachineAnomaly.severity.in_(severities),
-                )
-            )
-        )
-    ).scalar_one()
-    if not supported:
-        raise ValidationProblem(
-            f"No {spec.needs_supporting_anomaly.value}+ anomaly on this machine in the last 24 h supports the proposal"
-        )
-    pending = (
-        await ctx.session.execute(
-            select(ApprovalRequest.id).where(
-                ApprovalRequest.machine_id == machine.id,
-                ApprovalRequest.action_type == spec.action_type,
-                ApprovalRequest.status.in_(("PENDING", "APPROVED")),
-            )
-        )
-    ).scalar()
-    if pending is not None:
-        raise ConflictError(f"An open {spec.action_type} request for this machine already exists ({pending})")
-    if spec.action_type == "MAINTENANCE_WORK_ORDER":
-        open_wo = (
-            await ctx.session.execute(
-                select(WorkOrder.wo_number).where(
-                    WorkOrder.machine_id == machine.id, WorkOrder.status.in_(OPEN_WO_STATUSES)
-                )
-            )
-        ).scalar()
-        if open_wo is not None:
-            raise ConflictError(f"Machine already has an open work order ({open_wo})")
 
 
 # ------------------------------------------------------------------ read
@@ -374,7 +700,7 @@ async def _decision_block(ctx: Ctx, row: ApprovalRequest, decided_by: set[uuid.U
         return "The request has expired"
     spec = ACTIONS[row.action_type]
     if not p.has(spec.approve_permission, row.scope_path):
-        return f"Requires {spec.approve_permission} for this machine"
+        return f"Requires {spec.approve_permission} for this {row.target_type.replace('_', ' ')}"
     if row.requested_by_user_id == p.user_id:
         return "You requested this action and cannot approve it"
     if row.risk_level in ("HIGH", "CRITICAL") and row.initiating_user_id == p.user_id:
@@ -382,6 +708,43 @@ async def _decision_block(ctx: Ctx, row: ApprovalRequest, decided_by: set[uuid.U
     if p.user_id in decided_by:
         return "You have already decided this request"
     return None
+
+
+async def _approve_block(ctx: Ctx, row: ApprovalRequest, approver_ids: list[uuid.UUID]) -> str | None:
+    """Why the caller may not *approve* (rejecting stays open to anyone who may decide): attribute conditions
+    fixed in ``row.policy`` at submission (matrix notes 6, 9, 11)."""
+    policy = row.policy or {}
+    path = str(row.scope_path)
+    if policy.get("approval_limit") and row.amount is not None:
+        limit = purchase_limit(ctx, await _org_settings(ctx), path)
+        if limit is None or row.amount > limit:
+            shown = "" if limit is None else f" ({limit:,.0f})"
+            return f"The amount ({row.amount:,.2f}) is above your purchase approval limit{shown}"
+    senior = policy.get("senior_roles")
+    if senior and row.required_approvals - len(approver_ids) <= 1:  # this approval would complete the request
+        spec = ACTIONS[row.action_type]
+        mine = {r for r in ctx.principal.roles_granting(spec.approve_permission, path) if r}
+        if not mine & set(senior) and not await _senior_among(ctx, approver_ids, senior, path):
+            return f"{policy.get('senior_reason', 'This request')}, so a Plant Manager must be among the approvers"
+    return None
+
+
+async def _senior_among(ctx: Ctx, user_ids: list[uuid.UUID], roles: list[str], path: str) -> bool:
+    if not user_ids:
+        return False
+    found = (
+        await ctx.session.execute(
+            select(
+                exists().where(
+                    RoleAssignment.user_id.in_(user_ids),
+                    RoleAssignment.role_key.in_(roles),
+                    RoleAssignment.scope_path.op("@>")(cast(path, Ltree())),
+                    or_(RoleAssignment.expires_at.is_(None), RoleAssignment.expires_at > func.now()),
+                )
+            )
+        )
+    ).scalar_one()
+    return bool(found)
 
 
 async def get_approval(ctx: Ctx, approval_id: uuid.UUID) -> ApprovalDetailOut:
@@ -408,11 +771,18 @@ async def _detail(ctx: Ctx, row: ApprovalRequest) -> ApprovalDetailOut:
         r = await ctx.session.get(AgentRun, row.proposed_by_agent_run_id)
         if r is not None:
             run = AgentRunRef(id=r.id, agent_key=r.agent_key, status=r.status)
-    wo_id = (await ctx.session.execute(select(WorkOrder.id).where(WorkOrder.approval_request_id == row.id))).scalar()
-    sd_id = (
-        await ctx.session.execute(select(MachineShutdown.id).where(MachineShutdown.approval_request_id == row.id))
-    ).scalar()
     reason = await _decision_block(ctx, row, {d.decided_by_user_id for d, _ in decisions})
+    approvers = [d.decided_by_user_id for d, _ in decisions if d.decision == "APPROVE"]
+    approve_reason = reason or await _approve_block(ctx, row, approvers)
+    results = {
+        k: (await ctx.session.execute(select(m.id).where(m.approval_request_id == row.id))).scalar()
+        for k, m in (
+            ("wo", WorkOrder),
+            ("sd", MachineShutdown),
+            ("po", PurchaseOrder),
+            ("mv", InventoryMovement),
+        )
+    }
     return ApprovalDetailOut(
         **ApprovalOut.model_validate(row).model_dump(),
         requested_by_name=requested_by_name,
@@ -429,9 +799,13 @@ async def _detail(ctx: Ctx, row: ApprovalRequest) -> ApprovalDetailOut:
         approvals_count=sum(1 for d, _ in decisions if d.decision == "APPROVE"),
         can_decide=reason is None,
         cannot_decide_reason=reason,
+        can_approve=approve_reason is None,
+        cannot_approve_reason=approve_reason,
         agent_run=run,
-        work_order_id=wo_id,
-        shutdown_id=sd_id,
+        work_order_id=results["wo"],
+        shutdown_id=results["sd"],
+        purchase_order_id=results["po"],
+        inventory_movement_id=results["mv"],
     )
 
 
@@ -559,6 +933,20 @@ async def decide(ctx: Ctx, approval_id: uuid.UUID, data: DecisionIn, if_match: i
     ).scalar()
     if already is not None:
         raise SeparationOfDutiesError("You have already decided this request.")
+    if data.decision == "APPROVE":
+        approvers = list(
+            (
+                await ctx.session.execute(
+                    select(ApprovalDecision.decided_by_user_id).where(
+                        ApprovalDecision.approval_request_id == row.id, ApprovalDecision.decision == "APPROVE"
+                    )
+                )
+            ).scalars()
+        )
+        blocked = await _approve_block(ctx, row, approvers)
+        if blocked is not None:
+            await audit.record_denial(ctx, spec.approve_permission, "approval_request", row.id)
+            raise ForbiddenError(blocked)
 
     ctx.session.add(
         ApprovalDecision(

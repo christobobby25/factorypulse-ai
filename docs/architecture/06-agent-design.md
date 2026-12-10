@@ -95,7 +95,7 @@ Index `knowledge` (per environment), documents: synthetic equipment manuals, SOP
 
 * Fields: `id, organization_id (filterable, security trimming), factory_id, machine_model, doc_type, title, content, content_vector, updated_at`.
 * Hybrid query (BM25 + vector) + semantic ranker; **mandatory** `organization_id eq '<org>'` filter, applied by the tool and never by the model.
-* Embeddings: Foundry embedding deployment (e.g. `text-embedding-3-large`, confirmed at M5 for region availability).
+* Embeddings: Foundry embedding deployment (e.g. `text-embedding-3-large`, confirmed at M6 for region availability).
 
 ## 7. Evaluation
 
@@ -126,18 +126,18 @@ Token and cost accounting: usage from each model response is written to `agent_s
 
 ## 9. Implementation status (M3)
 
-M3 ships one specialist end to end. Everything in §3–5 applies to it; the multi-agent topology of §1 arrives in M5.
+M3 ships one specialist end to end. Everything in §3–5 applies to it; the multi-agent topology of §1 arrives in M6.
 
 | Topic | M3 implementation | Deviation from §1–8 (and when it closes) |
 |---|---|---|
-| Agents | **Predictive Maintenance** `maintenance` v1.0.0 (`agents/definitions.py`, prompt `agents/prompts/maintenance/1.0.0.md`); definitions are synced to `agent_definitions` at worker start and a changed prompt without a version bump fails (`DefinitionDriftError`) | `agent_key = orchestrator` routes straight to `maintenance` (a routing shim). The orchestrator and the other three specialists: **M5** |
+| Agents | **Predictive Maintenance** `maintenance` v1.0.0 (`agents/definitions.py`, prompt `agents/prompts/maintenance/1.0.0.md`); definitions are synced to `agent_definitions` at worker start and a changed prompt without a version bump fails (`DefinitionDriftError`) | `agent_key = orchestrator` routes straight to `maintenance` (a routing shim). The orchestrator and the other three specialists: **M6** |
 | Graph | LangGraph `StateGraph`: model → tools → model … → finalize; one repair round when findings fail validation; `max_steps` 10, `timeout_s` 90 | |
 | Tools | `get_incident`, `get_machine_status`, `get_machine_anomalies`, `get_machine_history`, `get_maintenance_history` (read) and `create_maintenance_request`, `propose_machine_shutdown` (both create **PENDING** approval requests only). Every call: authorize → validate → execute in its own tenant transaction → sanitize (`untrusted_text`) → `agent_steps` row. A denial or out-of-scope id is returned to the model as an error and recorded as `DENY` | |
 | Effective permissions | Incident runs: the agent principal's allowed permissions at the incident's factory. User runs: the intersection with the initiating user's grants; for maintenance technicians, data analysts and executives the run is read-only (matrix note 12) | |
 | Evidence | Every tool result gets a reference `T{seq}`; findings and proposals must cite references from the same run (`check_evidence`), and the UI links each one to its trace step | |
-| Reliability | Runs are claimed with a lease (`agent_claim_run`, `SECURITY DEFINER`); the recorder renews it and checks `cancel_requested` between steps. A crashed worker's run is reclaimed and **restarted** as attempt N+1 | Resuming from a LangGraph Postgres checkpointer is deferred to **M5**; maintenance runs are short and their side effects (approval requests) are idempotent, so a restart is safe |
+| Reliability | Runs are claimed with a lease (`agent_claim_run`, `SECURITY DEFINER`); the recorder renews it and checks `cancel_requested` between steps. A crashed worker's run is reclaimed and **restarted** as attempt N+1 | Resuming from a LangGraph Postgres checkpointer is deferred to **M6**; maintenance runs are short and their side effects (approval requests) are idempotent, so a restart is safe |
 | Budgets | Per-org `runs_per_hour` and `tokens_per_day` (org settings `agent_budgets`), checked before each model call → `BUDGET_EXCEEDED` | |
-| Prompt injection | Capability containment, data/instruction separation, action validators and output checks (§5 controls 1, 2, 4, 5), each with tests | Prompt Shields (control 3) and the eval suite (control 6): **M5** |
+| Prompt injection | Capability containment, data/instruction separation, action validators and output checks (§5 controls 1, 2, 4, 5), each with tests | Prompt Shields (control 3) and the eval suite (control 6): **M6** |
 | Live view | The shared SSE stream (`agent_runs` topic) refreshes run pages | A per-run event stream (`/agent-runs/{id}/events`) was not needed |
 | Cost | Usage per model call → `agent_steps` → `agent_runs`; `cost_usd` from `agents/pricing.py`; free providers (playbook, GitHub Models, Ollama) cost 0 | OpenTelemetry metrics: **M4** |
 

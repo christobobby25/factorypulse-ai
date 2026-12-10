@@ -35,6 +35,20 @@ TENANT_TABLES = [
     "agent_steps",
     "api_idempotency",
     "org_counters",
+    # M5 operations domains
+    "suppliers",
+    "inventory_items",
+    "material_lots",
+    "purchase_orders",
+    "purchase_order_lines",
+    "inventory_movements",
+    "production_orders",
+    "production_batches",
+    "batch_material_lots",
+    "production_metrics",
+    "quality_inspections",
+    "defects",
+    "integration_events",
 ]
 # Tables with organization_id that intentionally have no tenant RLS, with the reason.
 RLS_EXEMPT = {

@@ -7,6 +7,8 @@ Examples:
         --start 2026-12-01T06:00:00Z --ground-truth gt.json                 # as fast as possible (replay)
     fp-sim run --scenario-file my-scenario.yaml --transport jsonl --out telemetry.jsonl
     fp-sim evaluate --scenario mixed --duration 6600 --seeds 3 5 8          # detector precision / recall
+    fp-sim business --scenario business_mixed --hours 6 --seed 7           # business rules (writes to the DB)
+    fp-sim business --scenario supplier_disruption --transport http         # through the API's ERP/MES feed
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from factorypulse.core.config import get_settings
 from factorypulse.core.db import make_sync_engine
 from factorypulse.core.telemetry import configure_from_settings, shutdown
 from factorypulse.events.models import MachineTelemetry
+from factorypulse.simulator import business
 from factorypulse.simulator.engine import Simulator
 from factorypulse.simulator.evaluate import run_evaluation
 from factorypulse.simulator.fleet import MachineSpec, load_fleet, synthetic_fleet
@@ -134,6 +137,47 @@ def _evaluate(args: argparse.Namespace) -> None:
         print(json.dumps({"scenario": args.scenario, "seed": seed, **result.summary()}))
 
 
+def _business(args: argparse.Namespace) -> None:
+    settings = get_settings()
+    engine = make_sync_engine(settings.database_owner_url, settings)
+    kinds = business.BUSINESS_PRESETS[args.scenario]
+    with engine.connect() as conn:
+        world = business.load_world(conn, args.org)
+    engine.dispose()
+    start = _start(args.start) if args.start else business.default_start(args.hours)
+    events, labels = business.generate(world, kinds, seed=args.seed, start=start, hours=args.hours)
+    if args.ground_truth:
+        Path(args.ground_truth).write_text(json.dumps([lb.as_dict() for lb in labels], indent=2))
+    if args.transport == "jsonl":
+        out = args.out.open("w") if args.out else sys.stdout
+        for e in events:
+            out.write(json.dumps(e.body()) + "\n")
+    elif args.transport == "http":
+        _post_events(args.api_url, world, events)
+    else:
+        result = asyncio.run(business.evaluate(settings, world, events, labels))
+        print(json.dumps({"scenario": args.scenario, "seed": args.seed, **result.summary()}))
+        for line in result.rejected[:10]:
+            print(f"rejected: {line}", file=sys.stderr)
+
+
+def _post_events(api_url: str, world: business.World, events: list[business.FeedEvent]) -> None:
+    """Send through the API as the tenant's integration identity (dev token issuer: local only)."""
+    import httpx
+
+    with httpx.Client(base_url=api_url, timeout=30) as http:
+        token = http.post(
+            "/api/v1/dev-auth/token", json={"oid": str(world.integration_oid), "email": world.integration_email}
+        )
+        token.raise_for_status()
+        headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+        codes: dict[int, int] = {}
+        for e in events:
+            r = http.post("/api/v1/integrations/erp/events", headers=headers, json=e.body())
+            codes[r.status_code] = codes.get(r.status_code, 0) + 1
+    print(json.dumps({"events": len(events), "status_codes": codes}))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fp-sim", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -166,9 +210,22 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--scenario", choices=PRESETS, default="mixed")
     ev.add_argument("--seeds", type=int, nargs="+", default=[3, 5, 8])
 
+    biz = sub.add_parser("business", help="ERP/MES business scenarios (M5); evaluates the business rules")
+    biz.add_argument("--scenario", choices=list(business.BUSINESS_PRESETS), default="business_mixed")
+    biz.add_argument("--org", default="acme-precision")
+    biz.add_argument("--hours", type=int, default=6, help="simulated hours (ending about now)")
+    biz.add_argument("--start", help="first event time (ISO 8601, default: now - hours)")
+    biz.add_argument("--seed", type=int, default=7, help="one run per seed: reseed the database between runs")
+    biz.add_argument("--transport", choices=["inprocess", "http", "jsonl"], default="inprocess")
+    biz.add_argument("--api-url", default="http://localhost:8000")
+    biz.add_argument("--out", type=Path, help="JSON Lines output file (jsonl transport)")
+    biz.add_argument("--ground-truth", help="write ground-truth labels to this JSON file")
+
     args = parser.parse_args(argv)
     if args.command == "scenarios":
-        print("\n".join(PRESETS))
+        print("\n".join(PRESETS + list(business.BUSINESS_PRESETS)))
+    elif args.command == "business":
+        _business(args)
     elif args.command == "run":
         configure_from_settings(get_settings(), "factorypulse-simulator")
         try:

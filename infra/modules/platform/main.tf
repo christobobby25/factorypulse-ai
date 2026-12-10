@@ -193,10 +193,11 @@ locals {
   # Who publishes and consumes what (doc 04 §3); the code's bus topology is the source of truth. Publishing goes
   # through the Postgres outbox; each worker relays its own destinations (FP_SERVICEBUS_RELAY_DESTINATIONS, from
   # this list), and the executor also relays the API's (agent-tasks, action-execution, approval-events,
-  # incidents), so the API holds no Service Bus rights and never reads other services' envelopes.
+  # incidents, business-events), so the API holds no Service Bus rights and never reads other services' envelopes.
   sb_grants = [
     { key = "stream", principal_id = local.principals.stream, role = "sender", entity = "topic/anomalies" },
     { key = "correlator", principal_id = local.principals.correlator, role = "receiver", entity = "subscription/anomalies/correlator" },
+    { key = "correlator", principal_id = local.principals.correlator, role = "receiver", entity = "subscription/business-events/business-rules" },
     { key = "correlator", principal_id = local.principals.correlator, role = "sender", entity = "topic/incidents" },
     { key = "correlator", principal_id = local.principals.correlator, role = "sender", entity = "queue/agent-tasks" },
     { key = "agent", principal_id = local.principals.agent, role = "receiver", entity = "queue/agent-tasks" },
@@ -205,6 +206,7 @@ locals {
     { key = "executor", principal_id = local.principals.executor, role = "receiver", entity = "queue/action-execution" },
     { key = "executor", principal_id = local.principals.executor, role = "sender", entity = "topic/action-events" },
     { key = "executor", principal_id = local.principals.executor, role = "sender", entity = "topic/approval-events" },
+    { key = "executor", principal_id = local.principals.executor, role = "sender", entity = "topic/business-events" },
     { key = "executor", principal_id = local.principals.executor, role = "sender", entity = "topic/incidents" },
     { key = "executor", principal_id = local.principals.executor, role = "sender", entity = "queue/agent-tasks" },
     { key = "executor", principal_id = local.principals.executor, role = "sender", entity = "queue/action-execution" },

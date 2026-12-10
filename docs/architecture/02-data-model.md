@@ -306,6 +306,15 @@ erDiagram
     timestamptz occurred_at }
 ```
 
+**As built (M5), deviations from the diagrams above** (migration `0006_operations_domains`):
+
+* **Lots are their own table.** `material_lots (inventory_item_id, supplier_id, lot_number, received_at, quantity_received)` replaces `inventory_items.lot_number`: one item has many lots, from different suppliers, and quality traceability needs the lot's supplier rather than the item's preferred one. `batch_material_lots` is keyed `(organization_id, batch_id, lot_id)`, and `defects.lot_id` points at the lot. The defects-by-lot query in §6 therefore joins `material_lots` and takes the supplier from the lot.
+* `inventory_items` gains `unit_cost` (valuing adjustments and purchase requests) and `daily_usage` (the stock-out projection). `inventory_movements` records `quantity_after` and a unique `approval_request_id`, so an approved adjustment executes at most once; `purchase_orders.approval_request_id` is unique for the same reason.
+* `production_orders` gains `due_at` and `priority` (1–5); `quality_inspections` stores `defective_units`.
+* `integration_events (source, external_id, event_type, result)` with `UNIQUE (organization_id, source, external_id)` makes the ERP/MES feed idempotent.
+* `incidents` gains `category` (`EQUIPMENT`, `QUALITY`, `SUPPLY`, `PRODUCTION`) and `details jsonb` (business-rule evidence). `approval_requests` gains a generic target (`target_type`, `target_id`, replacing the machine-only link), `amount` and `policy jsonb`: the limit and plant-manager rules fixed when the request is submitted.
+* `production_metrics` is written only by the worker role (`fp_worker`); `fp_app` may read it. The rollup timer lists tenants through the `SECURITY DEFINER` function `tenant_ids()` and then works under each tenant's RLS context.
+
 ### 2.6 Agents, approvals, audit, messaging
 
 ```mermaid
@@ -496,14 +505,13 @@ ORDER BY attainment_pct;
 Defects correlated with material lots for one machine (quality agent):
 
 ```sql
-SELECT ii.lot_number, s.name AS supplier, count(*) AS defect_events, sum(d.quantity) AS defect_units
+-- As built (M5): the lot is recorded on the defect, and the supplier comes from the lot
+SELECT ml.lot_number, s.name AS supplier, count(*) AS defect_events, sum(d.quantity) AS defect_units
 FROM defects d
-JOIN quality_inspections qi ON qi.organization_id = d.organization_id AND qi.id = d.inspection_id
-JOIN batch_material_lots bml ON bml.organization_id = qi.organization_id AND bml.batch_id = qi.batch_id
-JOIN inventory_items ii ON ii.organization_id = bml.organization_id AND ii.id = bml.inventory_item_id
-LEFT JOIN suppliers s ON s.organization_id = ii.organization_id AND s.id = ii.preferred_supplier_id
-WHERE d.machine_id = :machine_id AND d.created_at >= now() - interval '14 days'
-GROUP BY ii.lot_number, s.name
+JOIN material_lots ml ON ml.organization_id = d.organization_id AND ml.id = d.lot_id
+LEFT JOIN suppliers s ON s.organization_id = ml.organization_id AND s.id = ml.supplier_id
+WHERE d.machine_id = :machine_id AND d.detected_at >= now() - interval '14 days'
+GROUP BY ml.lot_number, s.name
 ORDER BY defect_units DESC;
 ```
 

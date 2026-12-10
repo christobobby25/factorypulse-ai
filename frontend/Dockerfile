@@ -14,6 +14,7 @@ ENV FP_API_UPSTREAM=http://api:8000 \
     FP_AUTH_MODE=dev \
     NGINX_ENVSUBST_FILTER=^FP_
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY docker/15-fp-resolver.sh /docker-entrypoint.d/15-fp-resolver.sh
 COPY docker/40-fp-config.sh /docker-entrypoint.d/40-fp-config.sh
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

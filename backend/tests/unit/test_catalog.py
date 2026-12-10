@@ -9,7 +9,7 @@ CAT = get_catalog()
 
 
 def test_catalog_loads_all_roles() -> None:
-    assert len(CAT.roles) == 11
+    assert len(CAT.roles) == 12  # 11 human roles (doc 03 §3) + the erp_integration service role
     assert set(CAT.roles) >= {"platform_admin", "org_admin", "auditor", "maintenance_technician"}
 
 

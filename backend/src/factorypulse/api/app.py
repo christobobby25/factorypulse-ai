@@ -16,9 +16,13 @@ from factorypulse.api.routers import (
     assets,
     dev_auth,
     identity,
+    integrations,
     maintenance,
     operations,
+    production,
+    quality,
     stream,
+    supply,
     system,
 )
 from factorypulse.auth.dev_issuer import DevIssuer
@@ -111,6 +115,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(agents.router, prefix=API_PREFIX)
     app.include_router(approvals.router, prefix=API_PREFIX)
     app.include_router(maintenance.router, prefix=API_PREFIX)
+    app.include_router(production.router, prefix=API_PREFIX)
+    app.include_router(quality.router, prefix=API_PREFIX)
+    app.include_router(supply.router, prefix=API_PREFIX)
+    app.include_router(integrations.router, prefix=API_PREFIX)
     app.include_router(stream.router, prefix=API_PREFIX)
     if dev_issuer is not None:
         app.include_router(dev_auth.router, prefix=API_PREFIX)

@@ -57,6 +57,7 @@ variable "topics" {
     "approval-events" = { ttl = "P7D", sessions = false, subscriptions = [] }
     "agent-events"    = { ttl = "P7D", sessions = false, subscriptions = [] }
     "action-events"   = { ttl = "P7D", sessions = false, subscriptions = [] }
+    "business-events" = { ttl = "P1D", sessions = true, subscriptions = ["business-rules"] }
   }
 }
 

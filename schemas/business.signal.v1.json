@@ -1,0 +1,61 @@
+{
+  "$id": "https://schemas.factorypulse.dev/business.signal.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.business.signal.v1`. com.factorypulse.business.signal.v1`` on ``business-events``: a business fact changed (an inspection was\nrecorded, a supplier's status or a stock level changed). The correlator's business rules re-evaluate the\naffected factory, or every factory the supplier serves when ``factory_id`` is absent (M5).",
+  "properties": {
+    "entity_id": {
+      "format": "uuid",
+      "title": "Entity Id",
+      "type": "string"
+    },
+    "factory_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Factory Id"
+    },
+    "kind": {
+      "enum": [
+        "QUALITY_INSPECTION",
+        "SUPPLIER_STATUS",
+        "INVENTORY",
+        "PURCHASE_ORDER"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "line_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Line Id"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "title": "Occurred At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "entity_id",
+    "occurred_at"
+  ],
+  "title": "BusinessSignal",
+  "type": "object"
+}

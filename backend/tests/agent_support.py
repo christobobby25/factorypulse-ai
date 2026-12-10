@@ -22,9 +22,10 @@ from factorypulse.stream.runner import worker_sessionmaker
 from tests.streaming_support import CLEAN_SQL, run, seeded_fleet, simulate
 
 CLEAN_M3 = (
-    "TRUNCATE approval_decisions, machine_shutdowns, maintenance_work_orders, approval_requests, agent_steps, "
-    "agent_runs, api_idempotency, org_counters CASCADE",
     *CLEAN_SQL,
+    "TRUNCATE api_idempotency",
+    # Keep the seeded purchase/production order counters, or new numbers would collide with seeded ones.
+    "DELETE FROM org_counters WHERE name NOT IN ('purchase_order', 'production_order')",
 )
 
 

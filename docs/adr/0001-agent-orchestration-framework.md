@@ -11,5 +11,5 @@ Use **LangGraph** (Python) for orchestration, with the Postgres checkpointer. To
 ## Consequences
 * Mature graph semantics, interrupts and checkpointing; easy to unit test with a scripted fake model.
 * The models are still Azure OpenAI deployments in Microsoft Foundry, so the Azure story is intact.
-* Swapping to MAF later means rewriting only the graph wiring (`agents/graphs/*`), not tools, prompts or evals. We re-evaluate MAF at M5 if the project owner prefers Microsoft-ecosystem alignment.
+* Swapping to MAF later means rewriting only the graph wiring (`agents/graphs/*`), not tools, prompts or evals. We re-evaluate MAF at M6 if the project owner prefers Microsoft-ecosystem alignment.
 * Pin the exact `langgraph` and `langchain-openai` versions at M3.

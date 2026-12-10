@@ -134,9 +134,9 @@ def test_user_lifecycle(client: Any, auth: Callable[..., dict[str, str]]) -> Non
 
 def test_catalog_endpoints(client: Any, auth: Callable[..., dict[str, str]]) -> None:
     roles = client.get(f"{API}/roles", headers=auth("org_admin")).json()
-    assert len(roles) == 11
+    assert len(roles) == 12  # incl. the erp_integration service role (M5)
     assert next(r for r in roles if r["key"] == "platform_admin")["assignable"] is False
-    assert len(client.get(f"{API}/permissions", headers=auth("auditor")).json()) == 72
+    assert len(client.get(f"{API}/permissions", headers=auth("auditor")).json()) == 74
     assert client.get(f"{API}/roles", headers=auth("executive")).status_code == 404
 
 

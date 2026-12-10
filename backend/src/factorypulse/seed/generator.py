@@ -10,7 +10,7 @@ import json
 import random
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -18,25 +18,39 @@ from sqlalchemy import Connection, insert, text
 
 from factorypulse.authz.engine import child_path, org_path
 from factorypulse.db.models import (
+    BatchMaterialLot,
+    Defect,
     Department,
     EquipmentRelationship,
     Factory,
+    InventoryItem,
     Machine,
     MachineModel,
+    MaterialLot,
     Organization,
+    ProductionBatch,
     ProductionLine,
+    ProductionOrder,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    QualityInspection,
     RoleAssignment,
     Sensor,
+    Supplier,
     Technician,
     User,
 )
 from factorypulse.seed.catalog import (
+    DEFECT_CODES,
     DEMO_ROLES,
     DEPARTMENTS,
     LINE_LAYOUTS,
     MACHINE_MODELS,
+    MATERIALS,
     ORGS,
+    PRODUCTS,
     SENSOR_SPECS,
+    SUPPLIERS,
     TECHNICIANS,
 )
 
@@ -93,9 +107,13 @@ def _insert(conn: Connection, model: Any, rows: list[dict[str, Any]], chunk: int
         conn.execute(insert(model), rows[i : i + chunk])
 
 
-def seed_database(conn: Connection, profile: Profile, seed: int = 42) -> SeedResult:
+def seed_database(conn: Connection, profile: Profile, seed: int = 42, now: datetime | None = None) -> SeedResult:
     """Insert one complete synthetic dataset. Caller owns the transaction. Runs as the schema owner, setting
-    tenant context per organization so it also works where the owner is subject to FORCE RLS."""
+    tenant context per organization so it also works where the owner is subject to FORCE RLS.
+
+    Ids and quantities depend only on ``(profile, seed)``. Operational timestamps (orders, batches, purchase
+    orders) are placed around ``now`` (default: the current hour) so the data is current when seeded."""
+    now = (now or datetime.now(UTC)).replace(minute=0, second=0, microsecond=0)
     ids = _Ids(seed)
     rng = random.Random(seed)  # noqa: S311 - deterministic synthetic data, not security-relevant
     result = SeedResult(profile=profile.name, seed=seed)
@@ -112,6 +130,7 @@ def seed_database(conn: Connection, profile: Profile, seed: int = 42) -> SeedRes
             "users",
             "role_assignments",
             "technicians",
+            *OPERATIONS_COUNTS,
         ),
         0,
     )
@@ -177,6 +196,7 @@ def seed_database(conn: Connection, profile: Profile, seed: int = 42) -> SeedRes
                     "settings": {
                         "timezone": spec["sites"][0][1],
                         "purchase_approval_limits": {"supply_chain_manager": 25000, "plant_manager": 250000},
+                        "inventory_adjustment_value_limit": 5000,
                         "agent_budgets": {"runs_per_hour": 20, "tokens_per_day": 2_000_000},
                     },
                 }
@@ -390,9 +410,302 @@ def seed_database(conn: Connection, profile: Profile, seed: int = 42) -> SeedRes
         _insert(conn, Technician, technicians)
         counts["technicians"] += len(technicians)
 
+        line_factory = {lid: factory_ids[f] for (f, _), lid in line_ids.items()}
+        quality_user = ids(spec["slug"], "user", "quality_manager")
+        ops = _seed_operations(
+            conn,
+            ids,
+            rng,
+            slug=spec["slug"],
+            org_id=org_id,
+            opath=opath,
+            factories=factories,
+            lines=lines,
+            line_factory=line_factory,
+            machines=machines,
+            quality_user=quality_user,
+            now=now,
+        )
+        for k, v in ops.items():
+            counts[k] += v
+
     counts["users"] += 1  # platform admin
     result.counts = counts
     return result
+
+
+OPERATIONS_COUNTS = (
+    "suppliers",
+    "inventory_items",
+    "material_lots",
+    "purchase_orders",
+    "production_orders",
+    "production_batches",
+    "quality_inspections",
+    "defects",
+)
+
+
+def _seed_operations(
+    conn: Connection,
+    ids: _Ids,
+    rng: random.Random,
+    *,
+    slug: str,
+    org_id: uuid.UUID,
+    opath: str,
+    factories: list[dict[str, Any]],
+    lines: list[dict[str, Any]],
+    line_factory: dict[uuid.UUID, uuid.UUID],
+    machines: list[dict[str, Any]],
+    quality_user: uuid.UUID,
+    now: datetime,
+) -> dict[str, int]:
+    """Supply base, stock, purchase orders, production orders, batches and inspections for one organization.
+
+    The baseline is healthy: every item has more than the at-risk horizon of cover, open purchase orders are on
+    time, and inspections pass with a low defect rate. Scenarios (M5 simulator) push one of these off balance."""
+    today = now.date()
+    suppliers = [
+        {
+            "id": ids(slug, "supplier", code),
+            "organization_id": org_id,
+            "code": code,
+            "name": name,
+            "country": country,
+            "status": "ACTIVE",
+            "lead_time_days": lead,
+            "on_time_delivery_rate": otd,
+            "quality_rating": rating,
+            "scope_path": opath,
+        }
+        for code, name, country, lead, otd, rating in SUPPLIERS
+    ]
+    items: list[dict[str, Any]] = []
+    lots: list[dict[str, Any]] = []
+    pos: list[dict[str, Any]] = []
+    po_lines: list[dict[str, Any]] = []
+    first_lot: dict[tuple[uuid.UUID, str], uuid.UUID] = {}
+    po_n = 0
+    for factory in factories:
+        fid, fpath, fcode = factory["id"], factory["scope_path"], factory["code"]
+        for m, (sku, desc, item_type, unit, cost, usage, sup, _families) in enumerate(MATERIALS):
+            item_id = ids(slug, "item", fid, sku)
+            supplier = suppliers[sup]
+            items.append(
+                {
+                    "id": item_id,
+                    "organization_id": org_id,
+                    "factory_id": fid,
+                    "sku": sku,
+                    "description": desc,
+                    "item_type": item_type,
+                    "unit": unit,
+                    "unit_cost": cost,
+                    "quantity_on_hand": round(max(4.0, usage * rng.uniform(22, 35)), 0),
+                    "quantity_reserved": 0,
+                    "reorder_point": round(usage * 10, 3),
+                    "safety_stock": round(usage * 4, 3),
+                    "daily_usage": usage,
+                    "preferred_supplier_id": supplier["id"],
+                    "scope_path": fpath,
+                }
+            )
+            for n in range(2):
+                lot_id = ids(slug, "lot", fid, sku, n)
+                first_lot.setdefault((fid, sku), lot_id)
+                lots.append(
+                    {
+                        "id": lot_id,
+                        "organization_id": org_id,
+                        "inventory_item_id": item_id,
+                        "supplier_id": supplier["id"],
+                        "lot_number": f"{fcode}-{sku}-{today:%y}{m:02d}{n + 1}",
+                        "received_at": now - timedelta(days=25 - 12 * n),
+                        "quantity_received": round(max(2.0, usage * 20), 0),
+                        "scope_path": fpath,
+                    }
+                )
+            # One received purchase order in the past and, for consumed materials, one open order on the way.
+            history = [("RECEIVED", today - timedelta(days=12 + m))]
+            if item_type != "SPARE_PART":
+                history.append(("SENT", today + timedelta(days=3 + (m % 6))))
+            for status, expected in history:
+                po_n += 1
+                po_id = ids(slug, "po", po_n)
+                qty = round(max(2.0, usage * 14), 0)
+                pos.append(
+                    {
+                        "id": po_id,
+                        "organization_id": org_id,
+                        "po_number": f"PO-{po_n:06d}",
+                        "supplier_id": supplier["id"],
+                        "factory_id": fid,
+                        "status": status,
+                        "total_amount": round(qty * cost, 2),
+                        "expected_delivery": expected,
+                        "promised_delivery": expected,
+                        "scope_path": fpath,
+                    }
+                )
+                po_lines.append(
+                    {
+                        "id": ids(slug, "po-line", po_n),
+                        "organization_id": org_id,
+                        "purchase_order_id": po_id,
+                        "inventory_item_id": item_id,
+                        "quantity": qty,
+                        "unit_price": cost,
+                        "quantity_received": qty if status == "RECEIVED" else 0,
+                        "scope_path": fpath,
+                    }
+                )
+
+    orders: list[dict[str, Any]] = []
+    batches: list[dict[str, Any]] = []
+    uses: list[dict[str, Any]] = []
+    inspections: list[dict[str, Any]] = []
+    defects: list[dict[str, Any]] = []
+    line_machines: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for mrow in machines:
+        line_machines.setdefault(mrow["line_id"], []).append(mrow["id"])
+    weights = [w for *_, w in DEFECT_CODES]
+    mo_n = 0
+    # (status, start offset h, duration h, due offset h, finished batches, running batch)
+    plan = [
+        ("COMPLETED", -40, 16, -12, 3, False),
+        ("IN_PROGRESS", -7, 16, 24, 2, True),
+        ("RELEASED", 9, 16, 48, 0, False),
+        ("PLANNED", 25, 16, 72, 0, False),
+    ]
+    for line in lines:
+        lid, lpath, family = line["id"], line["scope_path"], line["product_family"]
+        fid = line_factory[lid]
+        prefix, per_batch = PRODUCTS[family]
+        materials = [mt for mt in MATERIALS if family in mt[7]] + [mt for mt in MATERIALS if mt[0] == "PK-CTN-M"]
+        for status, start_h, dur_h, due_h, finished, running in plan:
+            mo_n += 1
+            order_id = ids(slug, "mo", mo_n)
+            start = now + timedelta(hours=start_h)
+            n_batches = finished + int(running)
+            produced_total = 0
+            for b in range(n_batches):
+                b_start = start + timedelta(hours=b * 3)
+                done = b < finished
+                b_end = b_start + timedelta(hours=3) if done else None
+                produced = int(per_batch * rng.uniform(0.92, 1.0)) if done else 0
+                scrapped = rng.randint(0, 6) if done else 0
+                produced_total += produced
+                batch_id = ids(slug, "batch", mo_n, b)
+                batches.append(
+                    {
+                        "id": batch_id,
+                        "organization_id": org_id,
+                        "production_order_id": order_id,
+                        "line_id": lid,
+                        "batch_number": f"MO-{mo_n:06d}-B{b + 1:02d}",
+                        "started_at": b_start,
+                        "ended_at": b_end,
+                        "units_produced": produced,
+                        "units_scrapped": scrapped,
+                        "scope_path": lpath,
+                    }
+                )
+                batch_lots = []
+                for mt in materials:
+                    lot_id = first_lot[(fid, mt[0])]
+                    batch_lots.append(lot_id)
+                    uses.append(
+                        {
+                            "organization_id": org_id,
+                            "batch_id": batch_id,
+                            "lot_id": lot_id,
+                            "quantity": round(per_batch * (0.5 if mt[3] == "kg" else 1.0), 3),
+                        }
+                    )
+                if b_end is None:
+                    continue
+                insp_id = ids(slug, "inspection", mo_n, b)
+                bad = rng.choices([0, 1, 2], weights=[6, 3, 1])[0]
+                inspections.append(
+                    {
+                        "id": insp_id,
+                        "organization_id": org_id,
+                        "batch_id": batch_id,
+                        "line_id": lid,
+                        "inspector_user_id": quality_user,
+                        "inspection_type": "FINAL",
+                        "sample_size": 80,
+                        "defective_units": bad,
+                        "result": "PASS",
+                        "inspected_at": b_end + timedelta(minutes=20),
+                        "scope_path": lpath,
+                    }
+                )
+                for d in range(bad):
+                    code, category, severity, _ = rng.choices(DEFECT_CODES, weights=weights)[0]
+                    defects.append(
+                        {
+                            "id": ids(slug, "defect", mo_n, b, d),
+                            "organization_id": org_id,
+                            "inspection_id": insp_id,
+                            "line_id": lid,
+                            "machine_id": rng.choice(line_machines[lid]),
+                            "lot_id": batch_lots[0],
+                            "defect_code": code,
+                            "category": category,
+                            "severity": severity,
+                            "quantity": 1,
+                            "detected_at": b_end + timedelta(minutes=20),
+                            "scope_path": lpath,
+                        }
+                    )
+            orders.append(
+                {
+                    "id": order_id,
+                    "organization_id": org_id,
+                    "order_number": f"MO-{mo_n:06d}",
+                    "line_id": lid,
+                    "sku": f"{prefix}-{(mo_n % 7) + 1:02d}",
+                    "quantity_planned": per_batch * 5 if status != "COMPLETED" else per_batch * finished,
+                    "quantity_completed": produced_total,
+                    "planned_start": start,
+                    "planned_end": start + timedelta(hours=dur_h),
+                    "due_at": now + timedelta(hours=due_h) if due_h > 0 else start + timedelta(hours=dur_h + 12),
+                    "status": status,
+                    "priority": 3,
+                    "scope_path": lpath,
+                }
+            )
+
+    for model, rows in (
+        (Supplier, suppliers),
+        (InventoryItem, items),
+        (MaterialLot, lots),
+        (PurchaseOrder, pos),
+        (PurchaseOrderLine, po_lines),
+        (ProductionOrder, orders),
+        (ProductionBatch, batches),
+        (BatchMaterialLot, uses),
+        (QualityInspection, inspections),
+        (Defect, defects),
+    ):
+        _insert(conn, model, rows)
+    conn.execute(
+        text("""INSERT INTO org_counters (organization_id, name, value)
+                VALUES (:org, 'purchase_order', :po), (:org, 'production_order', :mo)"""),
+        {"org": org_id, "po": po_n, "mo": mo_n},
+    )
+    return {
+        "suppliers": len(suppliers),
+        "inventory_items": len(items),
+        "material_lots": len(lots),
+        "purchase_orders": len(pos),
+        "production_orders": len(orders),
+        "production_batches": len(batches),
+        "quality_inspections": len(inspections),
+        "defects": len(defects),
+    }
 
 
 RESET_TABLES = (
