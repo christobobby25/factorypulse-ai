@@ -23,8 +23,8 @@ locals {
 
   # api: REST + SSE. stream: stream processor. correlator, agent, executor: bus consumers. migrate: Entra admin of
   # PostgreSQL, runs migrations. sim: simulator job. web: nginx (pulls its image only).
-  workloads = ["api", "web", "stream", "correlator", "agent", "executor", "migrate", "sim"]
-  backend   = ["api", "stream", "correlator", "agent", "executor", "migrate", "sim"]
+  workloads = ["api", "mcp", "web", "stream", "correlator", "agent", "executor", "migrate", "sim"]
+  backend   = ["api", "mcp", "stream", "correlator", "agent", "executor", "migrate", "sim"]
   pe        = var.private_networking ? module.network[0].subnet_ids.pe : null
   zones     = var.private_networking ? module.network[0].private_dns_zone_ids : {}
 }
@@ -174,17 +174,20 @@ module "iothub" {
 }
 
 module "adx" {
-  source                     = "../adx"
-  name                       = "adx${local.compact}"
-  location                   = var.location
-  resource_group_name        = azurerm_resource_group.this.name
-  sku_name                   = var.sizes.adx_sku
-  capacity                   = var.sizes.adx_capacity
-  auto_stop                  = local.env == "dev"
-  public_network_access      = !var.private_networking
-  schema_kql                 = file("${path.module}/../../../backend/src/factorypulse/timeseries/kql/schema.kql")
-  eventhub_id                = module.eventhubs.eventhub_id
-  viewer_client_ids          = { api = local.ids.api.client_id, agent = local.ids.agent.client_id }
+  source                = "../adx"
+  name                  = "adx${local.compact}"
+  location              = var.location
+  resource_group_name   = azurerm_resource_group.this.name
+  sku_name              = var.sizes.adx_sku
+  capacity              = var.sizes.adx_capacity
+  auto_stop             = local.env == "dev"
+  public_network_access = !var.private_networking
+  schema_kql            = file("${path.module}/../../../backend/src/factorypulse/timeseries/kql/schema.kql")
+  eventhub_id           = module.eventhubs.eventhub_id
+  viewer_client_ids = merge(
+    { api = local.ids.api.client_id, agent = local.ids.agent.client_id },
+    var.mcp_resource_url == null ? {} : { mcp = local.ids.mcp.client_id }, # get_machine_history over MCP
+  )
   log_analytics_workspace_id = module.observability.log_analytics_workspace_id
   tags                       = local.tags
 }
@@ -233,18 +236,20 @@ module "servicebus" {
 }
 
 module "ai" {
-  source                     = "../ai"
-  name_prefix                = "${local.prefix}-${local.sfx}"
-  location                   = var.location
-  resource_group_name        = azurerm_resource_group.this.name
-  model_deployments          = var.model_deployments
-  search_sku                 = var.sizes.search_sku
-  search_replicas            = local.env == "prod" ? 3 : 1 # 3 replicas: read and index-update SLA
-  model_user_principal_ids   = { agent = local.principals.agent }
-  private_endpoint_subnet_id = local.pe
-  private_dns_zone_ids       = local.zones
-  log_analytics_workspace_id = module.observability.log_analytics_workspace_id
-  tags                       = local.tags
+  source                   = "../ai"
+  name_prefix              = "${local.prefix}-${local.sfx}"
+  location                 = var.location
+  resource_group_name      = azurerm_resource_group.this.name
+  model_deployments        = var.model_deployments
+  search_sku               = var.sizes.search_sku
+  search_replicas          = local.env == "prod" ? 3 : 1 # 3 replicas: read and index-update SLA
+  model_user_principal_ids = { agent = local.principals.agent }
+  # The MCP server screens tool results with Prompt Shields but never calls a model.
+  content_safety_user_principal_ids = var.mcp_resource_url == null ? {} : { mcp = local.principals.mcp }
+  private_endpoint_subnet_id        = local.pe
+  private_dns_zone_ids              = local.zones
+  log_analytics_workspace_id        = module.observability.log_analytics_workspace_id
+  tags                              = local.tags
 }
 
 module "budget" {

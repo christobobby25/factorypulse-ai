@@ -12,8 +12,10 @@ Consumes ``com.factorypulse.business.signal.v1`` from the ``business-rules`` sub
 Rules are evaluated as of the signal's ``occurred_at``, so replays reproduce the same result. Re-evaluation
 updates an open incident (severity only rises, details are replaced) instead of opening another, and only when
 something material changed (its ``fingerprint``: severity, dominant defect code and lot, or the set of at-risk
-items and their risk). Routine signals just keep the incident alive, without events or audit noise. Agent triage
-of these incidents arrives with the domain agents in M6; until then they are worked by people.
+items and their risk). Routine signals just keep the incident alive, without events or audit noise.
+
+A HIGH or CRITICAL incident (opened, or materially changed) requests an orchestrator investigation, as the anomaly
+correlator does for equipment incidents (M6): at most one task per incident per ``AGENT_COOLDOWN`` of signal time.
 """
 
 from __future__ import annotations
@@ -31,7 +33,8 @@ from factorypulse.bus.postgres import PoisonMessageError, publish
 from factorypulse.core.ids import uuid7
 from factorypulse.db.models import Factory, ProductionLine
 from factorypulse.domain.supply import items_at_risk
-from factorypulse.events.models import BusinessSignal, CloudEvent, IncidentChanged, Severity
+from factorypulse.events.models import AgentTaskRequested, BusinessSignal, CloudEvent, IncidentChanged, Severity
+from factorypulse.incidents.correlator import AGENT_COOLDOWN
 
 SOURCE = "/factorypulse/business-rules"
 QUEUE = "business-rules"
@@ -126,7 +129,7 @@ async def defect_spike(session: AsyncSession, line_id: uuid.UUID, at: datetime) 
     if lots:
         row = (
             await session.execute(
-                text("""SELECT l.id, l.lot_number, i.sku, s.id AS supplier_id, s.code AS supplier_code,
+                text("""SELECT l.id, l.lot_number, i.id AS item_id, i.sku, s.id AS supplier_id, s.code AS supplier_code,
                                s.name AS supplier_name
                         FROM material_lots l JOIN inventory_items i ON i.id = l.inventory_item_id
                         LEFT JOIN suppliers s ON s.id = l.supplier_id WHERE l.id = :id"""),
@@ -136,6 +139,7 @@ async def defect_spike(session: AsyncSession, line_id: uuid.UUID, at: datetime) 
         lot_info = {
             "lot_id": str(row.id),
             "lot_number": row.lot_number,
+            "inventory_item_id": str(row.item_id),
             "sku": row.sku,
             "supplier_id": str(row.supplier_id) if row.supplier_id else None,
             "supplier_code": row.supplier_code,
@@ -219,7 +223,8 @@ async def upsert_incident(session: AsyncSession, org: uuid.UUID, f: Finding, at:
     await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"{org}:{f.key}"})
     current = (
         await session.execute(
-            text("""SELECT id, severity, status, details->>'fingerprint' AS fingerprint FROM incidents
+            text("""SELECT id, severity, status, details->>'fingerprint' AS fingerprint, last_agent_task_at
+                    FROM incidents
                     WHERE correlation_key = :key AND status <> 'RESOLVED' AND last_anomaly_at >= :since
                     ORDER BY last_anomaly_at DESC LIMIT 1 FOR UPDATE"""),
             {"key": f.key, "since": at - REOPEN_WINDOW},
@@ -232,6 +237,7 @@ async def upsert_incident(session: AsyncSession, org: uuid.UUID, f: Finding, at:
             {"at": at, "id": current.id},
         )
         return
+    last_task = None if current is None else current.last_agent_task_at
     if current is None:
         incident_id = uuid7()
         severity, status, change = f.severity, "OPEN", "opened"
@@ -311,4 +317,37 @@ async def upsert_incident(session: AsyncSession, org: uuid.UUID, f: Finding, at:
             subject=f"incidents/{incident_id}",
         ),
         key=f"incident:{incident_id}",
+    )
+    if severity.rank >= Severity.HIGH.rank and (last_task is None or at - last_task >= AGENT_COOLDOWN):
+        await _request_investigation(session, org, incident_id, f.factory_id, at)
+
+
+async def _request_investigation(
+    session: AsyncSession, org: uuid.UUID, incident_id: uuid.UUID, factory_id: uuid.UUID, at: datetime
+) -> None:
+    bucket = int(at.timestamp() // AGENT_COOLDOWN.total_seconds())
+    task = AgentTaskRequested(
+        task_id=uuid.uuid5(uuid.NAMESPACE_URL, f"{incident_id}:{bucket}"),
+        incident_id=incident_id,
+        agent_key="orchestrator",
+        trigger="INCIDENT",
+        idempotency_key=f"incident:{incident_id}:{bucket}",
+    )
+    await publish(
+        session,
+        "agent-tasks",
+        CloudEvent.wrap(
+            task,
+            type="com.factorypulse.agent.task.requested.v1",
+            source=SOURCE,
+            orgid=org,
+            factoryid=factory_id,
+            subject=f"incidents/{incident_id}",
+            id=task.task_id,
+            idempotencykey=task.idempotency_key,
+        ),
+        key=f"incident:{incident_id}",
+    )
+    await session.execute(
+        text("UPDATE incidents SET last_agent_task_at = :t WHERE id = :i"), {"t": at, "i": incident_id}
     )

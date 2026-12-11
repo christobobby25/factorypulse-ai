@@ -53,11 +53,21 @@ async def list_runs(
     ),
     agent_key: str | None = Query(default=None, max_length=40),
     mine: bool = False,
+    include_children: Annotated[
+        bool, Query(description="Also list specialist child runs (always included when filtering by agent_key)")
+    ] = False,
     cursor: str | None = None,
     limit: Limit = 50,
 ) -> Any:
     return await svc.list_runs(
-        ctx, incident_id=incident_id, status=status, agent_key=agent_key, mine=mine, cursor=cursor, limit=limit
+        ctx,
+        incident_id=incident_id,
+        status=status,
+        agent_key=agent_key,
+        mine=mine,
+        cursor=cursor,
+        limit=limit,
+        include_children=include_children,
     )
 
 

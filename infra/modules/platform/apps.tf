@@ -38,7 +38,32 @@ locals {
     FP_SERVICEBUS_RELAY_DESTINATIONS = jsonencode(local.relay_destinations[k])
   }) }
 
-  apps = {
+  # MCP server (doc 08 M6): the same tools, authorization and audit as the API for external agents. It runs as
+  # fp_app, like the API, so RLS applies to every call. Entra OAuth: the token's audience is the API's.
+  mcp_app = var.mcp_resource_url == null ? {} : {
+    mcp = {
+      image        = "${local.repo}fp-api"
+      identity     = "mcp"
+      command      = ["fp-mcp"]
+      cpu          = 0.5
+      memory       = "1Gi"
+      min_replicas = var.sizes.min_replicas
+      max_replicas = 3
+      health_path  = "/healthz"
+      ingress      = { external = true, port = 8001 }
+      env = merge(local.backend_env, {
+        FP_DATABASE_URL            = local.db_url.mcp
+        FP_SERVICE_NAME            = "factorypulse-mcp"
+        FP_MCP_RESOURCE_URL        = var.mcp_resource_url
+        FP_MCP_REQUIRED_SCOPE      = "${var.entra.api_audience}/access_as_user"
+        FP_PROMPT_SHIELD           = "azure"
+        FP_CONTENT_SAFETY_ENDPOINT = module.ai.content_safety_endpoint
+      })
+      secret_env = local.appinsights
+    }
+  }
+
+  apps = merge(local.mcp_app, {
     api = {
       image        = "${local.repo}fp-api"
       identity     = "api"
@@ -105,6 +130,9 @@ locals {
         FP_LLM_BASE_URL = module.ai.openai_endpoint
         FP_LLM_AUTH     = "entra"
         FP_LLM_MODEL    = "orchestrator" # deployment name (modules/ai model_deployments)
+        # Prompt Shields screen every untrusted tool result and user question (doc 06 §5.2).
+        FP_PROMPT_SHIELD           = "azure"
+        FP_CONTENT_SAFETY_ENDPOINT = module.ai.content_safety_endpoint
       })
       secret_env = local.appinsights
     }
@@ -117,7 +145,7 @@ locals {
       env          = local.worker_env.executor
       secret_env   = local.appinsights
     }
-  }
+  })
 
   jobs = {
     migrate = {
@@ -129,7 +157,7 @@ locals {
         FP_DATABASE_URL       = local.db_url.migrate
         # Workload identities mapped to database roles after the migration.
         FP_DB_PRINCIPALS = jsonencode({
-          fp_app    = [local.ids.api.name]
+          fp_app    = [local.ids.api.name, local.ids.mcp.name]
           fp_worker = [for k in ["stream", "correlator", "agent", "executor"] : local.ids[k].name]
         })
       })

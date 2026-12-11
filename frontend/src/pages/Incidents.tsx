@@ -115,7 +115,7 @@ export function IncidentView() {
       <PageHeader
         title={inc.title}
         subtitle={<><Badge value={inc.severity} /> <Badge value={inc.status} /> · {inc.category.toLowerCase()} · opened <Time iso={inc.opened_at} /></>}
-        actions={can("agent_run:execute") && inc.status !== "RESOLVED" && inc.category === "EQUIPMENT" && (
+        actions={can("agent_run:execute") && inc.status !== "RESOLVED" && (
           <button type="button" className="btn primary" disabled={investigate.isPending} onClick={() => investigate.mutate()}>
             {investigate.isPending ? "Starting…" : "Investigate with AI"}
           </button>

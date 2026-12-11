@@ -65,7 +65,7 @@ Routes are flat with parent ids in the body or query (rather than nested paths),
 | `GET /incidents?factory_id&line_id&status&open_only&min_severity&category` | `incident:read` | Factory-wide incidents (e.g. outages, stock-out risk) are visible to users scoped below that factory. `category`: `EQUIPMENT` (telemetry) or `QUALITY`/`SUPPLY`/`PRODUCTION` (business rules, M5) |
 | `GET /incidents/{id}` | `incident:read` | Returns `ETag`; includes linked anomalies (those the caller may read) and, for business incidents, `details` (the rule's evidence: defect mix, lot and supplier, or at-risk items). Runs, approvals and work orders: list endpoints with `incident_id` |
 | `PATCH /incidents/{id}` `{status?, resolution_note?}` | `incident:update` | `If-Match` required. `OPEN · INVESTIGATING · MITIGATING · RESOLVED`; resolving requires a note; resolved incidents are closed (409). Audited |
-| `POST /incidents/{id}/investigate` | `agent_run:execute` | `202` + run. Queues a maintenance run for the incident (budget-checked; idempotent per incident per 15-min bucket). `409` for non-`EQUIPMENT` incidents until the domain agents arrive (M6) |
+| `POST /incidents/{id}/investigate` | `agent_run:execute` | `202` + run. Queues an **orchestrator** run for the incident, any category (budget-checked; idempotent per incident per 15-min bucket). The orchestrator hands off to the specialists the category calls for (doc 06 §9) |
 
 ### 2.4 Production and quality
 
@@ -108,11 +108,11 @@ As built (M5): metrics are hourly rows written by the correlator's rollup timer 
 | Method & path | Perm | Notes |
 |---|---|---|
 | `POST /agent-runs` `{agent_key?, question, context{incident_id?, machine_id?, line_id?}}` | `agent_run:execute` | Returns `202` + run id; the orchestrator picks specialists when `agent_key` is omitted |
-| `GET /agent-runs` · `GET /agent-runs/{id}` · `GET /agent-runs/{id}/steps` | `agent_run:read` | Full trace: model calls (metadata), tool calls, authz decisions, tokens, cost |
+| `GET /agent-runs` · `GET /agent-runs/{id}` · `GET /agent-runs/{id}/steps` | `agent_run:read` | Full trace: model calls (metadata), tool calls, authz decisions, tokens, cost. As built (M6): runs carry `parent_run_id`; the list hides specialist child runs unless `include_children=true` or `agent_key` is given; the detail lists `children` (a handoff's child run each) |
 | `GET /agent-runs/{id}/events` | `agent_run:read` | *Not built: the shared `/stream` topic `agent_runs` covers live runs* |
 | `POST /agent-runs/{id}/cancel` | initiator, or `incident:update` at the run's scope | Sets a flag the worker checks between steps; a queued run is cancelled at once. Denials are audited as `agent_run:cancel` |
 | `GET /agent-definitions` | `agent_run:read` | Versions, models, toolsets |
-| `GET /approvals?status&action_type&mine=pending_my_decision` | `approval_request:read` | |
+| `GET /approvals?status&action_type&incident_id&agent_run_id&mine=pending_my_decision` | `approval_request:read` | As built (M6): `agent_run_id` also matches proposals of that run's specialist child runs |
 | `GET /approvals/{id}` | `approval_request:read` | Payload, justification, evidence links, agent run, decision history, `can_decide` + reason |
 | `POST /approvals` | `approval_request:create` | Generic; `payload` validated per `action_type` |
 | `POST /approvals/{id}/decision` `{decision, comment}` | `<action_type>:approve` | SoD rules (API and database triggers); `If-Match` and `Idempotency-Key` both required. A replay returns the stored response with `Idempotent-Replayed: true` |
@@ -127,6 +127,15 @@ As built (M5): metrics are hourly rows written by the correlator's rollup timer 
 | `GET /simulator/runs` · `POST /simulator/runs` `{profile, scenario, seed, rate, duration}` · `POST /simulator/runs/{id}/stop` | `simulator:execute` | Starts a Container Apps Job execution (cloud) or local process |
 | `GET /system/health` | public (liveness), `system_monitoring:read` (details) | DB, ADX, Event Hubs lag, Service Bus depth / DLQ counts, agent failure rate |
 | `GET /system/metrics/summary` | `system_monitoring:read` | Tenant-scoped KPIs for the System Monitoring page |
+
+### 2.9 MCP server (as built, M6)
+
+`fp-mcp`, a separate service (port 8001 locally). Endpoint `POST /mcp`: stateless streamable HTTP, JSON responses. Discovery: `GET /.well-known/oauth-protected-resource/mcp` (RFC 9728) names the Entra authorization server. Health: `GET /healthz`.
+
+* **Auth:** `Authorization: Bearer <token>` with the API's audience (and `access_as_user` scope when `FP_MCP_REQUIRED_SCOPE` is set); dev tokens locally. The token's `oid` resolves to the user's principal, as on the REST API.
+* **Tools** (all read-only, `readOnlyHint`): `list_incidents`, `get_incident`, `get_machine_status`, `get_machine_anomalies`, `get_machine_history`, `get_maintenance_history`, `get_factory_metrics`, `compare_lines`, `get_defect_pareto`, `get_inventory_at_risk`, `get_supplier_status`, `search_knowledge`. Input schemas are the agents' argument models.
+* **Errors:** a tool result with `isError: true` and `{"error": code}`, where code is one of `unknown_tool`, `not_authenticated`, `not_authorized` (audited as `mcp_tool`), `invalid_arguments`, `not_found` (other tenants and out-of-scope ids alike), `rejected` or `timeout`.
+* **Untrusted text** is wrapped as `{"untrusted_text": …}` and screened by Prompt Shields; flagged text is quarantined, as for agents.
 
 ## 3. Example: approval decision
 

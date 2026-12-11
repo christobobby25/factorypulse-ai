@@ -26,6 +26,7 @@ dependencies = [
     "azure-monitor-opentelemetry-exporter>=1.0.0b60",
     "azure-servicebus>=7.15.0",
     "azure-kusto-data>=6.0.6",
+    "mcp>=1.20",
 ]
 
 [build-system]
@@ -50,6 +51,8 @@ fp-schemas = "factorypulse.events.schemas:main"
 fp-demo = "factorypulse.demo:main"
 fp-openapi = "factorypulse.api.openapi_export:main"
 fp-db = "factorypulse.db_cli:main"
+fp-mcp = "factorypulse.mcp_server.app:main"
+fp-eval = "factorypulse.evals.cli:main"
 
 [tool.ruff]
 line-length = 120

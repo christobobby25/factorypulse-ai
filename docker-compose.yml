@@ -123,6 +123,25 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # MCP server on http://localhost:8001/mcp (doc 08 M6): 12 read-only tools for external agents, with the API's
+  # authorization, RLS and audit. Dev tokens locally (FP_DEV_AUTH_ENABLED); Entra OAuth in Azure.
+  mcp-server:
+    build: { context: ./backend }
+    command: ["fp-mcp"]
+    environment:
+      <<: *backend-env
+      FP_SERVICE_NAME: factorypulse-mcp
+    ports: ["8001:8001"]
+    volumes:
+      - devstate:/app/.dev
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
   executor:
     build: { context: ./backend }
     command: ["fp-worker", "executor"]

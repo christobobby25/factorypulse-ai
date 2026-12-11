@@ -673,3 +673,20 @@ class IntegrationEvent(Base):
     payload: Mapped[dict[str, Any]]
     result: Mapped[dict[str, Any] | None]
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class KnowledgeDocument(Base):
+    """Manuals, SOPs and troubleshooting guides for ``search_knowledge`` (doc 06 §6). The full-text vector
+    (``tsv``) is a generated column, not mapped."""
+
+    __tablename__ = "knowledge_documents"
+    id: Mapped[uuid.UUID] = _pk()
+    organization_id: Mapped[uuid.UUID]
+    doc_type: Mapped[str] = mapped_column(String(16))
+    machine_type: Mapped[str | None] = mapped_column(String(30))
+    title: Mapped[str] = mapped_column(String(300))
+    content: Mapped[str] = mapped_column(Text)
+    source: Mapped[str | None] = mapped_column(String(200))
+    scope_path: Mapped[str] = mapped_column(Ltree())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

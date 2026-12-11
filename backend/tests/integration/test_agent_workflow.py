@@ -1,6 +1,7 @@
 """M3 vertical slice, end to end against the real database and workers:
 
-overheating telemetry → anomaly → incident → agent task → maintenance agent run (playbook model, tool gateway)
+overheating telemetry → anomaly → incident → agent task → orchestrator run → handoff to the maintenance specialist
+(child run; playbook model, tool gateway)
 → PENDING approval request → maintenance manager approves (If-Match + Idempotency-Key) → executor → work order
 → technician completes it; audit trail complete and hash chain intact.
 """
@@ -50,21 +51,42 @@ def test_incident_triggers_a_successful_maintenance_run(
     assert len(runs) == 1
     run = client.get(f"{API}/agent-runs/{runs[0]['id']}", headers=h).json()
     assert run["status"] == "SUCCEEDED", run["error"]
-    assert run["trigger"] == "INCIDENT" and run["agent_key"] == "maintenance"
+    assert run["trigger"] == "INCIDENT" and run["agent_key"] == "orchestrator" and run["parent_run_id"] is None
     assert run["definition_version"] == "1.0.0"
-    findings = run["output"]["findings"]
-    assert "overheating" in findings["summary"].lower()
+    plan = run["output"]["findings"]
+    assert plan["specialists_consulted"] == ["maintenance"]
+    assert [a["action_type"] for a in plan["actions"]] == ["MAINTENANCE_WORK_ORDER"]
+    assert plan["actions"][0]["proposed_by"] == "maintenance"
+    assert "overheating" in plan["summary"].lower()
     refs = set(run["output"]["evidence"])
-    for h_ in findings["failure_mode_hypotheses"]:
+    for h_ in plan["root_cause_hypotheses"]:
         assert set(h_["evidence_refs"]) <= refs
     assert len(run["output"]["approval_request_ids"]) == 1
-
     steps = client.get(f"{API}/agent-runs/{run['id']}/steps", headers=h).json()
     tools = [s["tool_key"] for s in steps if s["kind"] == "TOOL_CALL"]
+    assert tools == ["get_incident", "get_factory_metrics", "handoff_to_maintenance"]
+
+    # The specialist ran as a child run: its own definition, trace and findings.
+    assert [c["agent_key"] for c in run["children"]] == ["maintenance"]
+    child = client.get(f"{API}/agent-runs/{run['children'][0]['id']}", headers=h).json()
+    assert child["parent_run_id"] == run["id"] and child["trigger"] == "INCIDENT"
+    assert child["status"] == "SUCCEEDED" and child["definition_version"] == "1.1.0"
+    assert child["output"]["approval_request_ids"] == run["output"]["approval_request_ids"]
+    findings = child["output"]["findings"]
+    assert "overheating" in findings["summary"].lower()
+    child_refs = set(child["output"]["evidence"])
+    for h_ in findings["failure_mode_hypotheses"]:
+        assert set(h_["evidence_refs"]) <= child_refs
+    steps = client.get(f"{API}/agent-runs/{child['id']}/steps", headers=h).json()
+    tools = [s["tool_key"] for s in steps if s["kind"] == "TOOL_CALL"]
     assert tools[0] == "get_incident"
-    assert {"get_machine_status", "get_machine_anomalies", "get_machine_history", "get_maintenance_history"} <= set(
-        tools
-    )
+    assert {
+        "get_machine_status",
+        "get_machine_anomalies",
+        "get_machine_history",
+        "get_maintenance_history",
+        "search_knowledge",
+    } <= set(tools)
     assert tools[-1] == "create_maintenance_request"
     assert all(s["authz_decision"] == "ALLOW" for s in steps if s["kind"] == "TOOL_CALL")
     assert any(s["kind"] == "MODEL_CALL" for s in steps)

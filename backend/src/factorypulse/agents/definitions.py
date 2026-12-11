@@ -18,7 +18,13 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from factorypulse.agents.findings import MaintenanceFindings
+from factorypulse.agents.findings import (
+    MaintenanceFindings,
+    ProductionFindings,
+    QualityFindings,
+    RecoveryPlan,
+    SupplyFindings,
+)
 
 
 @dataclass(frozen=True)
@@ -50,9 +56,29 @@ class AgentSpec:
         return uuid.uuid5(uuid.NAMESPACE_URL, f"factorypulse:agent:{self.agent_key}:{self.version}")
 
 
+READ_INCIDENTS = ("incident:read", "anomaly:read", "asset:read")
+
+ORCHESTRATOR = AgentSpec(
+    agent_key="orchestrator",
+    version="1.0.0",
+    display_name="Operations Orchestrator",
+    model_deployment="orchestrator-frontier",
+    tool_keys=(
+        "get_incident",
+        "get_factory_metrics",
+        "handoff_to_production",
+        "handoff_to_maintenance",
+        "handoff_to_quality",
+        "handoff_to_supply_chain",
+    ),
+    allowed_permissions=(*READ_INCIDENTS, "production_metric:read"),
+    output_model=RecoveryPlan,
+    limits={"max_steps": 16, "timeout_s": 180, "max_output_tokens": 3000},
+)
+
 MAINTENANCE = AgentSpec(
     agent_key="maintenance",
-    version="1.0.0",
+    version="1.1.0",  # 1.1.0: search_knowledge (manuals and troubleshooting guides)
     display_name="Predictive Maintenance agent",
     model_deployment="specialist-mini",
     tool_keys=(
@@ -61,14 +87,13 @@ MAINTENANCE = AgentSpec(
         "get_machine_anomalies",
         "get_machine_history",
         "get_maintenance_history",
+        "search_knowledge",
         "create_maintenance_request",
         "propose_machine_shutdown",
     ),
     allowed_permissions=(
-        "asset:read",
+        *READ_INCIDENTS,
         "telemetry:read",
-        "anomaly:read",
-        "incident:read",
         "maintenance_work_order:read",
         "machine_shutdown:read",
         "technician:read",
@@ -78,14 +103,91 @@ MAINTENANCE = AgentSpec(
     limits={"max_steps": 10, "timeout_s": 90, "max_output_tokens": 2000},
 )
 
-AGENTS: dict[str, AgentSpec] = {MAINTENANCE.agent_key: MAINTENANCE}
+PRODUCTION = AgentSpec(
+    agent_key="production",
+    version="1.0.0",
+    display_name="Production Intelligence agent",
+    model_deployment="specialist-mini",
+    tool_keys=(
+        "get_incident",
+        "get_factory_metrics",
+        "get_production_metrics",
+        "compare_lines",
+        "get_production_orders",
+        "propose_schedule_change",
+    ),
+    allowed_permissions=(
+        *READ_INCIDENTS,
+        "production_metric:read",
+        "production_order:read",
+        "production_schedule:read",
+        "inventory_item:read",
+        "approval_request:create",
+    ),
+    output_model=ProductionFindings,
+    limits={"max_steps": 10, "timeout_s": 90, "max_output_tokens": 2000},
+)
 
-# Until the orchestrator ships (M5), incident investigations go straight to the maintenance specialist.
-ROUTES: dict[str, str] = {"orchestrator": "maintenance"}
+QUALITY = AgentSpec(
+    agent_key="quality",
+    version="1.0.0",
+    display_name="Quality Assurance agent",
+    model_deployment="specialist-mini",
+    tool_keys=(
+        "get_incident",
+        "get_quality_defects",
+        "get_defect_pareto",
+        "correlate_defects_with_lots",
+        "get_machine_history",
+        "search_knowledge",
+    ),
+    allowed_permissions=(
+        *READ_INCIDENTS,
+        "defect:read",
+        "quality_inspection:read",
+        "inventory_item:read",
+        "telemetry:read",
+    ),
+    output_model=QualityFindings,
+    limits={"max_steps": 10, "timeout_s": 90, "max_output_tokens": 2000},
+)
+
+SUPPLY_CHAIN = AgentSpec(
+    agent_key="supply_chain",
+    version="1.0.0",
+    display_name="Supply Chain agent",
+    model_deployment="specialist-mini",
+    tool_keys=(
+        "get_incident",
+        "get_inventory",
+        "get_inventory_at_risk",
+        "get_supplier_status",
+        "get_purchase_orders",
+        "find_alternative_suppliers",
+        "search_knowledge",
+        "propose_purchase_request",
+        "propose_inventory_adjustment",
+    ),
+    allowed_permissions=(
+        *READ_INCIDENTS,
+        "inventory_item:read",
+        "supplier:read",
+        "purchase_order:read",
+        "purchase_order:create",
+        "inventory_adjustment:create",
+        "approval_request:create",
+    ),
+    output_model=SupplyFindings,
+    limits={"max_steps": 10, "timeout_s": 90, "max_output_tokens": 2000},
+)
+
+AGENTS: dict[str, AgentSpec] = {
+    spec.agent_key: spec for spec in (ORCHESTRATOR, MAINTENANCE, PRODUCTION, QUALITY, SUPPLY_CHAIN)
+}
 
 
 def resolve(agent_key: str) -> AgentSpec:
-    spec = AGENTS.get(ROUTES.get(agent_key, agent_key))
+    spec = AGENTS.get(agent_key)
     if spec is None:
         raise KeyError(agent_key)
     return spec

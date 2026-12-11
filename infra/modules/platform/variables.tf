@@ -44,6 +44,16 @@ variable "entra" {
   })
 }
 
+variable "mcp_resource_url" {
+  description = <<-EOT
+    Public URL of the MCP server's /mcp endpoint (its OAuth protected-resource identifier, RFC 9728), e.g.
+    https://mcp.example.com/mcp. The MCP server is deployed only when this is set: the URL must be known before the
+    app exists, so it is a custom domain or the predictable ca-<prefix>-mcp.<environment domain> host.
+  EOT
+  type        = string
+  default     = null
+}
+
 variable "sizes" {
   description = "Per-environment SKUs and capacities."
   type = object({

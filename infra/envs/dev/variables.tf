@@ -98,3 +98,9 @@ variable "secret_expiration_date" {
   description = "Expiry for Key Vault secrets."
   type        = string
 }
+
+variable "mcp_resource_url" {
+  description = "Public URL of the MCP server's /mcp endpoint; the MCP server is deployed only when set."
+  type        = string
+  default     = null
+}

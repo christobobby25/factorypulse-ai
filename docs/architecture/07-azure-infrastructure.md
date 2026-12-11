@@ -76,7 +76,7 @@ User-assigned managed identities, one per workload, with least-privilege data-pl
 | Identity | Role assignments |
 |---|---|
 | `id-fp-api` | AcrPull; Key Vault Secrets User; PostgreSQL Entra principal → `fp_app`; ADX database **Viewer** (queries via functions); Storage Blob Data Reader (`exports`). **No Service Bus role** (as built): the API writes outbox rows in its own transaction and the workers' relays send them (§9) |
-| `id-fp-mcp` | AcrPull; PostgreSQL → `fp_app`; ADX Viewer |
+| `id-fp-mcp` | AcrPull; Key Vault Secrets User; PostgreSQL → `fp_app`; ADX Viewer; Cognitive Services User (Content Safety, Prompt Shields). As built (M6): the identity always exists; the `mcp` container app and its ADX and Content Safety grants are created only when `mcp_resource_url` is set, because the OAuth resource URL must be known before the app exists |
 | `id-fp-stream` | AcrPull; Event Hubs Data Receiver (`telemetry`); Storage Blob Data Contributor (`eh-checkpoints`); Service Bus Data Sender (`anomalies`); PostgreSQL → `fp_ingest` |
 | `id-fp-correlator` | Service Bus Data Receiver (`anomalies`, `business-events`) and Sender (`agent-tasks`); PostgreSQL → `fp_app`. As built (M5): receives on the `business-events/business-rules` subscription; the executor sends `business-events` (it relays the API's outbox rows too) |
 | `id-fp-agent` | Service Bus Data Receiver (`agent-tasks`); Cognitive Services OpenAI User; Search Index Data Reader; Cognitive Services User (Content Safety); PostgreSQL → `fp_app`; ADX Viewer |
@@ -112,7 +112,7 @@ PostgreSQL local auth (passwords) is **disabled** in all environments. Workloads
 | `build.yml` ✅ | PR (build + scan), main (push) | amd64 build scanned by Trivy (fixable HIGH/CRITICAL or a secret fails; `trivy-secret.yaml` allows only the published Azurite key), then buildx amd64 + arm64 → GHCR with SBOM, `mode=max` provenance and a signed `attest-build-provenance` attestation |
 | `infra.yml` ✅ | PR / push on `infra/**` | `infra/scripts/check.sh`: `terraform fmt -check`, `init -backend=false` + `validate` for every root, `tflint --recursive` (azurerm ruleset), Checkov. No Azure credentials. Plan/apply live in `deploy.yml` |
 | `deploy.yml` ✅ | manual only, runs only when repo variable `DEPLOY_ENABLED=true` | OIDC login; migrate job with the new image; `terraform apply -var image_tag=<sha>` (state stays the source of truth instead of `az containerapp update`); smoke test (`/healthz`, `/config.js`, `/api/v1/me` → 401); on failure re-apply the previous tag |
-| `evals.yml` (planned, M6) | PR touching `agents/` (smoke subset, fake model); manual (full) | Full suite against GitHub Models (free tier, rate-limited) or Azure OpenAI when configured |
+| `evals.yml` ✅ | PR touching agents, evals, incident rules or migrations (10-case smoke); nightly and manual (full, 74 cases) | `fp-eval` against a Postgres service container; the playbook model by default, so no key and no cost. Results and the report are uploaded as an artifact. A live-model run (GitHub Models or Azure OpenAI) is the same command with `FP_LLM_PROVIDER` set |
 | `smoke.yml` (planned) | post-deploy, scheduled hourly in prod | Health, login with a test principal, read endpoints, simulator mini scenario → anomaly → incident visible |
 
 Authentication to Azure uses **only** GitHub OIDC (`azure/login` with federated credentials). No client secrets are stored in GitHub.

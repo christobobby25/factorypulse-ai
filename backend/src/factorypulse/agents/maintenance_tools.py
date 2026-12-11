@@ -8,7 +8,7 @@ or delayed data look at the right period.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -74,7 +74,7 @@ class ShutdownProposalArgs(_Args):
     evidence_refs: list[str] = Field(min_length=1, max_length=20)
 
 
-def _iso(ts: datetime | None) -> str | None:
+def _iso(ts: datetime | date | None) -> str | None:
     return ts.isoformat() if ts else None
 
 
@@ -112,6 +112,9 @@ async def get_incident(ctx: Ctx, args: IncidentArgs, run: RunContext) -> dict[st
         "title": inc.title,
         "status": inc.status,
         "severity": inc.severity,
+        "category": inc.category,
+        "factory_id": str(inc.factory_id),
+        "line_id": str(inc.line_id) if inc.line_id else None,
         "anomaly_types": inc.anomaly_types,
         "opened_at": _iso(inc.opened_at),
         "last_anomaly_at": _iso(inc.last_anomaly_at),
@@ -128,6 +131,8 @@ async def get_incident(ctx: Ctx, args: IncidentArgs, run: RunContext) -> dict[st
         ],
         "anomalies": [_anomaly(a) for a in inc.anomalies[-20:]],
         "resolution_note": untrusted(inc.resolution_note),
+        # Business-rule evidence (QUALITY / SUPPLY incidents): computed by the rules, not free text.
+        "details": {k: v for k, v in inc.details.items() if k != "fingerprint"},
     }
 
 

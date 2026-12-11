@@ -1,0 +1,63 @@
+name: evals
+
+# Agent evaluation (doc 06 §7): the smoke suite on pull requests that touch the agents, the full suite nightly.
+# The model under test is the deterministic playbook, so no model key or paid service is needed (ADR-0007).
+on:
+  pull_request:
+    paths:
+      - "backend/src/factorypulse/agents/**"
+      - "backend/src/factorypulse/evals/**"
+      - "backend/src/factorypulse/incidents/**"
+      - "backend/migrations/**"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: smoke | all | diagnosis | safety | robustness
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: factorypulse
+          POSTGRES_USER: fp_owner
+          POSTGRES_PASSWORD: fp_owner_dev
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U fp_owner -d factorypulse"
+          --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      FP_ENVIRONMENT: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --frozen
+      - name: Evaluate
+        run: |
+          SUITE="${{ github.event.inputs.suite || (github.event_name == 'pull_request' && 'smoke' || 'all') }}"
+          uv run fp-eval --suite "$SUITE" --out eval-results
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-evaluation
+          path: backend/eval-results

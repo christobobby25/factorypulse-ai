@@ -41,6 +41,12 @@ variable "search_replicas" {
   default     = 1
 }
 
+variable "content_safety_user_principal_ids" {
+  description = "Identities that only screen text with Content Safety Prompt Shields (the MCP server), keyed by workload."
+  type        = map(string)
+  default     = {}
+}
+
 variable "model_user_principal_ids" {
   description = "Identities that call the models, Content Safety and Search (the agent worker), keyed by workload."
   type        = map(string)

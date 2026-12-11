@@ -164,8 +164,10 @@ def test_evidence_check_rejects_unknown_refs() -> None:
 
 
 def test_definitions_are_versioned_and_drift_is_refused() -> None:
-    assert resolve("orchestrator") is MAINTENANCE  # M3 routing until the orchestrator ships
-    assert MAINTENANCE.definition_id == uuid.uuid5(uuid.NAMESPACE_URL, "factorypulse:agent:maintenance:1.0.0")
+    assert resolve("orchestrator").agent_key == "orchestrator"
+    with pytest.raises(KeyError):
+        resolve("finance")
+    assert MAINTENANCE.definition_id == uuid.uuid5(uuid.NAMESPACE_URL, "factorypulse:agent:maintenance:1.1.0")
     assert len(MAINTENANCE.prompt_sha256) == 64
     same = SimpleNamespace(prompt_sha256=MAINTENANCE.prompt_sha256, tool_keys=list(MAINTENANCE.tool_keys))
     assert _plan(None, MAINTENANCE) is True
@@ -179,3 +181,22 @@ def test_free_providers_cost_nothing() -> None:
     assert cost_usd("openai/gpt-4.1-mini", usage, "github") == 0.0
     assert cost_usd("playbook-1", usage, "playbook") == 0.0
     assert cost_usd("gpt-4.1-mini", usage, "azure_openai") == pytest.approx(0.0056)
+
+
+def test_every_agent_can_use_every_tool_it_declares() -> None:
+    """A tool whose permissions are outside the agent's ceiling would never be offered: a silent misconfiguration."""
+    from factorypulse.agents.definitions import AGENTS
+    from factorypulse.agents.runner import toolset
+
+    assert set(AGENTS) == {"orchestrator", "maintenance", "production", "quality", "supply_chain"}
+    for spec in AGENTS.values():
+        tools = toolset(spec)
+        assert [t.key for t in tools] == list(spec.tool_keys)
+        for tool in tools:
+            assert set(tool.permissions) <= set(spec.allowed_permissions), (spec.agent_key, tool.key)
+        assert spec.prompt.strip(), spec.agent_key
+        # Only the orchestrator delegates, and it never proposes actions itself.
+        delegates = any(t.key.startswith("handoff_to_") for t in tools)
+        assert delegates == (spec.agent_key == "orchestrator")
+        if delegates:
+            assert not any(t.side_effect for t in tools)

@@ -1,9 +1,10 @@
 """``PlaybookChatModel``: a deterministic, offline stand-in for an LLM (ADR-0007, zero cost).
 
-It speaks the same ``ChatModel`` protocol and sees only what a real model would see: the transcript and the
-offered tools. It follows the maintenance prompt's procedure (incident → machine status, anomalies, history,
-maintenance history → proposal → findings) with fixed rules, so local demos and end-to-end tests run without a
-network or an API key. Every security control (tool gateway, validators, approvals) applies to it unchanged.
+It speaks the same ``ChatModel`` protocol and sees only what a real model would see: the transcript (system prompt,
+task, tool results) and the offered tools. It recognizes which agent it is playing from the system prompt and follows
+that prompt's procedure with fixed rules: the maintenance play here, the orchestrator, production, quality and supply
+chain plays in ``playbook_domains``. Local demos, tests and the evaluation suite run without a network or an API
+key. Every security control (tool gateway, validators, approvals) applies to it unchanged.
 Set ``FP_LLM_PROVIDER`` to ``github``, ``ollama`` or ``azure_openai`` to use a real model.
 """
 
@@ -14,11 +15,27 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from factorypulse.agents import playbook_domains as plays
 from factorypulse.agents.llm import ChatResponse, Message, ToolCall, ToolSchema, Usage
 
 SEVERITY_RANK = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
 OPEN_WO = ("REQUESTED", "APPROVED", "SCHEDULED", "IN_PROGRESS")
 CONTEXT_PREFIX = "CONTEXT:"
+TASK_PREFIX = "Task: "
+# Which play to run, from the identity line of each agent's system prompt.
+AGENT_MARKERS = {
+    "**Operations Orchestrator**": "orchestrator",
+    "**Production Intelligence agent**": "production",
+    "**Quality Assurance agent**": "quality",
+    "**Supply Chain agent**": "supply_chain",
+    "**Predictive Maintenance agent**": "maintenance",
+}
+DOMAIN_PLAYS = {
+    "orchestrator": (plays.orchestrator_next, plays.orchestrator_findings),
+    "production": (plays.production_next, plays.production_findings),
+    "quality": (plays.quality_next, plays.quality_findings),
+    "supply_chain": (plays.supply_next, plays.supply_findings),
+}
 
 PLAYS: dict[str, dict[str, Any]] = {
     "OVERHEATING": {
@@ -101,6 +118,22 @@ class _MachineView:
         return max(self.anomalies, key=lambda a: (SEVERITY_RANK.get(a["severity"], 0), a["window_start"] or ""))
 
 
+def _agent(messages: Sequence[Message]) -> str:
+    system = next((m.get("content") or "" for m in messages if m["role"] == "system"), "")
+    head = str(system)[:300]
+    return next((key for marker, key in AGENT_MARKERS.items() if marker in head), "maintenance")
+
+
+def _question(messages: Sequence[Message]) -> str:
+    for m in messages:
+        if m["role"] == "user" and isinstance(m.get("content"), str):
+            for line in m["content"].splitlines():
+                if line.startswith(TASK_PREFIX):
+                    return str(line[len(TASK_PREFIX) :])
+            break
+    return ""
+
+
 def _parse(messages: Sequence[Message]) -> tuple[dict[str, Any], list[_Result]]:
     context: dict[str, Any] = {}
     for m in messages:
@@ -141,10 +174,21 @@ class PlaybookChatModel:
         offered = {t.name for t in tools}
         calls: list[ToolCall] = []
         content: str | None = None
-        if offered:
-            calls = self._next_calls(context, results, offered)
-        if not calls:
-            content = json.dumps(self._findings(context, results))
+        agent = _agent(messages)
+        if agent in DOMAIN_PLAYS:
+            next_calls, findings = DOMAIN_PLAYS[agent]
+            transcript = plays.Transcript(
+                context, _question(messages), [plays.Result(r.tool, r.args, r.ref, r.data, r.error) for r in results]
+            )
+            if offered:
+                calls = [self._call(name, args) for name, args in next_calls(transcript, offered)]
+            if not calls:
+                content = json.dumps(findings(transcript))
+        else:
+            if offered:
+                calls = self._next_calls(context, results, offered)
+            if not calls:
+                content = json.dumps(self._findings(context, results))
         prompt_tokens = len(json.dumps(list(messages), default=str)) // 4
         completion_tokens = len(content or json.dumps([c.arguments for c in calls])) // 4
         return ChatResponse(
@@ -191,6 +235,16 @@ class PlaybookChatModel:
                 return [
                     self._call("get_machine_history", {"machine_id": v.machine_id, "sensor_type": sensor, "hours": 6})
                 ]
+        # 1b. the troubleshooting guide for the worst machine's type (maintenance 1.1.0)
+        if "search_knowledge" in offered and "search_knowledge" not in called:
+            worst_view = next((v for v in views if v.worst() is not None), None)
+            if worst_view is not None:
+                worst = worst_view.worst() or {}
+                mtype = (worst_view.data("get_machine_status").get("model") or {}).get("machine_type")
+                args = {"query": f"{str(worst.get('type', '')).lower().replace('_', ' ')} troubleshooting", "limit": 2}
+                if mtype:
+                    args["machine_type"] = mtype
+                return [self._call("search_knowledge", args)]
         # 2. propose actions where warranted
         for v in views:
             worst = v.worst()
@@ -287,6 +341,7 @@ class PlaybookChatModel:
         recommendations: list[dict[str, Any]] = []
         parts: list[str] = []
         rul = None
+        kb = [r.ref for r in results if r.tool == "search_knowledge" and r.error is None][:1]
         for v in views:
             worst = v.worst()
             tag = v.data("get_machine_status").get("asset_tag", v.machine_id[:8])
@@ -300,7 +355,9 @@ class PlaybookChatModel:
             )
             for text, confidence in play["hypotheses"]:
                 if len(hypotheses) < 5:
-                    hypotheses.append({"text": f"{tag}: {text}", "confidence": confidence, "evidence_refs": v.refs[:6]})
+                    hypotheses.append(
+                        {"text": f"{tag}: {text}", "confidence": confidence, "evidence_refs": [*v.refs[:6], *kb]}
+                    )
             mine = [p for p in proposals if p.args.get("machine_id") == v.machine_id]
             for p in mine:
                 if p.data:

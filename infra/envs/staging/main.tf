@@ -14,4 +14,5 @@ module "platform" {
   budget_amount          = var.budget_amount
   budget_start_date      = var.budget_start_date
   secret_expiration_date = var.secret_expiration_date
+  mcp_resource_url       = var.mcp_resource_url
 }

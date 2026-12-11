@@ -3,6 +3,9 @@
 Visibility mirrors incidents: a run's summary is visible to anyone who can see its subject (``can_see``), but the
 full trace (tool arguments and results) needs ``agent_run:read`` over the run's whole scope, because a run on a
 factory-wide incident may have read data from lines the caller cannot see.
+
+Orchestrator runs delegate to specialists as child runs (``parent_run_id``). Lists show top-level runs unless
+``include_children`` is set; a run's detail lists its children, each with its own trace and findings.
 """
 
 from __future__ import annotations
@@ -30,15 +33,20 @@ from factorypulse.domain.operations import Page, keyset_page, newest_first
 TERMINAL = ("SUCCEEDED", "FAILED", "TIMED_OUT", "CANCELLED", "BUDGET_EXCEEDED")
 
 
+AgentKey = Literal["orchestrator", "maintenance", "production", "quality", "supply_chain"]
+
+
 class RunContextIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     incident_id: uuid.UUID | None = None
     machine_id: uuid.UUID | None = None
+    line_id: uuid.UUID | None = None
+    factory_id: uuid.UUID | None = None
 
 
 class AgentRunCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    agent_key: Literal["maintenance"] | None = None
+    agent_key: AgentKey | None = Field(default=None, description="Default: the orchestrator, which delegates")
     question: str = Field(min_length=3, max_length=2000)
     context: RunContextIn = Field(default_factory=RunContextIn)
 
@@ -48,6 +56,7 @@ class AgentRunOut(BaseModel):
     id: uuid.UUID
     agent_key: str
     agent_definition_id: uuid.UUID
+    parent_run_id: uuid.UUID | None
     incident_id: uuid.UUID | None
     trigger: str
     initiated_by_user_id: uuid.UUID | None
@@ -67,11 +76,26 @@ class AgentRunOut(BaseModel):
     version: int
 
 
+class ChildRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    agent_key: str
+    status: str
+    error: str | None
+    step_count: int
+    prompt_tokens: int
+    completion_tokens: int
+    cost_usd: float
+    started_at: datetime | None
+    ended_at: datetime | None
+
+
 class AgentRunDetailOut(AgentRunOut):
     definition_version: str
     model_deployment: str
     initiated_by_name: str | None
     can_view_trace: bool
+    children: list[ChildRunOut] = Field(default_factory=list, description="Specialist runs this run delegated to")
 
 
 class AgentStepOut(BaseModel):
@@ -106,8 +130,12 @@ class AgentDefinitionOut(BaseModel):
 
 
 async def _target(ctx: Ctx, context: RunContextIn) -> tuple[str, Incident | None, Machine | None]:
+    """The run's scope: the narrowest subject given (incident, else machine, else line, else factory)."""
     incident = machine = None
     path = org_path(ctx.org_id)
+    for kind, value in (("factory", context.factory_id), ("line", context.line_id)):
+        if value:
+            path = str((await load_asset(ctx, KINDS[kind], value)).scope_path)
     if context.machine_id:
         machine = await load_asset(ctx, KINDS["machine"], context.machine_id)
         path = str(machine.scope_path)
@@ -120,8 +148,8 @@ async def _target(ctx: Ctx, context: RunContextIn) -> tuple[str, Incident | None
 
 
 async def start_run(ctx: Ctx, data: AgentRunCreate, idempotency_key: str | None) -> AgentRun:
-    if data.context.incident_id is None and data.context.machine_id is None:
-        raise ValidationProblem("The maintenance agent needs context.incident_id or context.machine_id")
+    if not any(data.context.model_dump().values()):
+        raise ValidationProblem("Give a subject: context.incident_id, machine_id, line_id or factory_id")
     path, incident, _ = await _target(ctx, data.context)
     await require(ctx, "agent_run:execute", path, "agent_run", None)
     spec = resolve(data.agent_key or "orchestrator")
@@ -149,9 +177,6 @@ async def investigate_incident(ctx: Ctx, incident_id: uuid.UUID) -> AgentRun:
     if incident is None or not ctx.principal.can_see("incident:read", incident.scope_path):
         raise NotFoundError("Incident not found")
     await require(ctx, "agent_run:execute", incident.scope_path, "agent_run", None)
-    if incident.category != "EQUIPMENT":
-        # The M3 agent is a maintenance investigator; quality and supply agents arrive in M6.
-        raise ConflictError(f"AI investigation of {incident.category.lower()} incidents is not available yet")
     bucket = int(datetime.now(UTC).timestamp() // 900)
     spec = resolve("orchestrator")
     run_id, _, _ = await create_run(
@@ -162,7 +187,7 @@ async def investigate_incident(ctx: Ctx, incident_id: uuid.UUID) -> AgentRun:
         scope_path=str(incident.scope_path),
         idempotency_key=f"investigate:{incident_id}:{ctx.principal.user_id}:{bucket}",
         input={
-            "question": "Investigate this incident and recommend maintenance actions.",
+            "question": "Investigate this incident and build a recovery plan.",
             "context": {"incident_id": str(incident_id)},
         },
         incident_id=incident_id,
@@ -183,6 +208,11 @@ async def _load(ctx: Ctx, run_id: uuid.UUID) -> AgentRun:
 async def get_run(ctx: Ctx, run_id: uuid.UUID) -> AgentRunDetailOut:
     row = await _load(ctx, run_id)
     definition = await ctx.session.get(AgentDefinition, row.agent_definition_id)
+    children = (
+        await ctx.session.execute(
+            select(AgentRun).where(AgentRun.parent_run_id == row.id).order_by(AgentRun.queued_at, AgentRun.id)
+        )
+    ).scalars()
     name = None
     if row.initiated_by_user_id:
         name = (
@@ -194,6 +224,7 @@ async def get_run(ctx: Ctx, run_id: uuid.UUID) -> AgentRunDetailOut:
         model_deployment=definition.model_deployment if definition else "?",
         initiated_by_name=name,
         can_view_trace=ctx.principal.has("agent_run:read", row.scope_path),
+        children=[ChildRunOut.model_validate(c) for c in children],
     )
 
 
@@ -215,11 +246,14 @@ async def list_runs(
     mine: bool,
     cursor: str | None,
     limit: int,
+    include_children: bool = False,
 ) -> Page[AgentRun]:
     stmt = select(AgentRun)
     predicate = scope_filter(AgentRun.scope_path, ctx.principal.allowed_paths("agent_run:read"), include_ancestors=True)
     if predicate is not None:
         stmt = stmt.where(predicate)
+    if not include_children and agent_key is None:
+        stmt = stmt.where(AgentRun.parent_run_id.is_(None))
     if incident_id:
         stmt = stmt.where(AgentRun.incident_id == incident_id)
     if status:

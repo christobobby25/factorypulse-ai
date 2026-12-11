@@ -24,6 +24,7 @@ from factorypulse.db.models import (
     EquipmentRelationship,
     Factory,
     InventoryItem,
+    KnowledgeDocument,
     Machine,
     MachineModel,
     MaterialLot,
@@ -40,6 +41,7 @@ from factorypulse.db.models import (
     Technician,
     User,
 )
+from factorypulse.seed import knowledge
 from factorypulse.seed.catalog import (
     DEFECT_CODES,
     DEMO_ROLES,
@@ -428,6 +430,9 @@ def seed_database(conn: Connection, profile: Profile, seed: int = 42, now: datet
         )
         for k, v in ops.items():
             counts[k] += v
+        docs = knowledge.rows(org_id, opath, ids, spec["slug"])
+        _insert(conn, KnowledgeDocument, docs)
+        counts["knowledge_documents"] += len(docs)
 
     counts["users"] += 1  # platform admin
     result.counts = counts
@@ -443,6 +448,7 @@ OPERATIONS_COUNTS = (
     "production_batches",
     "quality_inspections",
     "defects",
+    "knowledge_documents",
 )
 
 

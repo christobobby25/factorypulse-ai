@@ -31,6 +31,59 @@ class MaintenanceFindings(BaseModel):
     recommendations: list[Recommendation] = Field(max_length=10)
 
 
+class Finding(BaseModel):
+    """One cited observation (a trend, a correlation, a shortfall, a risk)."""
+
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(max_length=1000)
+    evidence_refs: list[str] = Field(min_length=1, max_length=20)
+
+
+class ProductionFindings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(max_length=2000)
+    shortfalls: list[Finding] = Field(max_length=10)
+    line_comparison: list[Finding] = Field(max_length=10)
+    schedule_recommendations: list[Recommendation] = Field(max_length=10)
+
+
+class QualityFindings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(max_length=2000)
+    trends: list[Finding] = Field(max_length=10)
+    correlations: list[Hypothesis] = Field(max_length=10)
+    recommended_inspections: list[Recommendation] = Field(max_length=10)
+
+
+class SupplyFindings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(max_length=2000)
+    at_risk_items: list[Finding] = Field(max_length=20)
+    supplier_risks: list[Finding] = Field(max_length=10)
+    sourcing_options: list[Recommendation] = Field(max_length=10)
+
+
+class ProposedAction(BaseModel):
+    """An approval request a specialist submitted during this investigation (the orchestrator never submits)."""
+
+    model_config = ConfigDict(extra="forbid")
+    approval_request_id: str = Field(max_length=40)
+    action_type: str = Field(max_length=40)
+    title: str = Field(max_length=300)
+    proposed_by: str = Field(max_length=40, description="agent_key of the specialist that proposed it")
+    evidence_refs: list[str] = Field(min_length=1, max_length=20)
+
+
+class RecoveryPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    summary: str = Field(max_length=2000)
+    specialists_consulted: list[str] = Field(max_length=8)
+    root_cause_hypotheses: list[Hypothesis] = Field(max_length=5)
+    actions: list[ProposedAction] = Field(max_length=10)
+    recommendations: list[Recommendation] = Field(max_length=10)
+    open_questions: list[str] = Field(max_length=10)
+
+
 def cited_refs(findings: BaseModel) -> set[str]:
     refs: set[str] = set()
 

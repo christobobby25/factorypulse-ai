@@ -21,7 +21,7 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
 
 from factorypulse.agents.findings import check_evidence
-from factorypulse.agents.gateway import ToolGateway
+from factorypulse.agents.gateway import UUID_RE, ToolGateway
 from factorypulse.agents.llm import ChatModel, ChatResponse, Message, ModelError, ToolCall, Usage, assistant_message
 from factorypulse.agents.recorder import StepRecorder
 from factorypulse.core import telemetry
@@ -143,9 +143,15 @@ def build_graph(
             problem = f"Output does not match the schema: {exc.errors()[:5]}"
         else:
             unknown = check_evidence(findings, set(gateway.run.evidence))
-            if not unknown:
-                return {"findings": findings.model_dump(mode="json")}
-            problem = f"evidence_refs not produced by this run: {unknown[:10]}"
+            dumped = findings.model_dump(mode="json")
+            foreign = sorted({m.lower() for m in UUID_RE.findall(json.dumps(dumped))} - gateway.run.seen_ids)
+            if not unknown and not foreign:
+                return {"findings": dumped}
+            problem = (
+                f"evidence_refs not produced by this run: {unknown[:10]}"
+                if unknown
+                else f"ids that appear in no tool result of this run: {foreign[:5]}"
+            )
         await recorder.guardrail_step(
             summary={"check": "output_validation", "problem": problem[:500]}, error=problem[:500]
         )

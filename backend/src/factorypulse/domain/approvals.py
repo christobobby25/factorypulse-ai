@@ -831,7 +831,14 @@ async def list_approvals(
     if incident_id:
         stmt = stmt.where(ApprovalRequest.incident_id == incident_id)
     if agent_run_id:
-        stmt = stmt.where(ApprovalRequest.proposed_by_agent_run_id == agent_run_id)
+        # A run's proposals include those of its specialist child runs (the orchestrator proposes nothing itself).
+        children = select(AgentRun.id).where(AgentRun.parent_run_id == agent_run_id)
+        stmt = stmt.where(
+            or_(
+                ApprovalRequest.proposed_by_agent_run_id == agent_run_id,
+                ApprovalRequest.proposed_by_agent_run_id.in_(children),
+            )
+        )
     if pending_my_decision:
         me = ctx.principal.user_id
         decidable = []

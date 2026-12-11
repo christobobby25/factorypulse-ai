@@ -58,8 +58,9 @@ async def create_run(
     budgets = await org_budgets(session, org_id)
     recent: int = (
         await session.execute(
+            # One investigation counts once: specialist child runs are part of their orchestrator's run.
             text("""SELECT count(*) FROM agent_runs WHERE queued_at > now() - interval '1 hour'
-                    AND status <> 'BUDGET_EXCEEDED'""")
+                    AND status <> 'BUDGET_EXCEEDED' AND parent_run_id IS NULL""")
         )
     ).scalar_one()
     over = recent >= budgets["runs_per_hour"]

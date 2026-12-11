@@ -2,7 +2,7 @@
 
 A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
 
-> **Status: Milestone 5 (operations domains: production, quality, supply chain and inventory) complete** ([M5 validation](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+> **Status: Milestone 6 (multi-agent and MCP) complete** ([M6 validation](docs/validation/M6.md) · [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) · [M5](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
 
 ## Design package
 
@@ -28,7 +28,7 @@ Simulator ─► IoT Hub ─► Event Hubs ─┬─► ADX (time series) ◄─
                                                                           │
          React UI ◄─► FastAPI ◄─► PostgreSQL (RLS) ◄── incident-correlator ◄┘
                          ▲                                │
-                MCP server│                    agent-worker (LangGraph supervisor)
+                MCP server│        agent-worker (orchestrator → 4 specialist child runs)
                          │                                │ proposes
                          └── approvals (human) ─► action-executor
 ```
@@ -51,7 +51,7 @@ Requirements: Docker, [uv](https://docs.astral.sh/uv/), make; Node.js 22+ for th
 
 ```bash
 make up          # start Postgres, apply migrations, seed demo tenants, run the API on :8000
-make test        # 361 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix, SoD, agents), streaming e2e
+make test        # 455 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix, SoD, agents, MCP), streaming e2e
 make web         # web app with hot reload on :5173 (proxies the API on :8000)
 make check       # lint + strict type check + tests + web checks (what CI runs, except e2e)
 make help        # all commands
@@ -104,6 +104,18 @@ uv run fp-sim business --scenario supplier_disruption --transport http   # throu
 
 Then open http://localhost:8080 → **Incidents**. See [M5 validation](docs/validation/M5.md).
 
+### Multi-agent investigations, MCP and evaluation (M6)
+
+Every HIGH or CRITICAL incident now goes to an **Operations Orchestrator**. It hands off to the Predictive Maintenance, Quality Assurance, Supply Chain or Production Intelligence specialist that the incident calls for, and assembles a recovery plan. Each handoff is a child run with its own least-privilege principal and trace. Specialists propose actions (work orders, shutdowns, purchase and schedule requests); people approve them. Untrusted text (notes, supplier messages, knowledge documents, questions) is screened by a prompt shield and quarantined when flagged.
+
+```bash
+cd backend
+uv run fp-sim business --scenario business_mixed --transport http   # QUALITY and SUPPLY incidents → orchestrator runs
+uv run fp-eval --suite smoke    # 10 evaluation cases (~17 s); --suite all runs 74 (~2 min)
+```
+
+Open an incident's agent run in the web app to see the recovery plan, the specialists consulted and every tool call. The **MCP server** (`docker compose` service `mcp-server`, <http://localhost:8001/mcp>) exposes 12 read-only tools to external agents, with the same permissions, tenant isolation and audit as the API ([doc 05 §2.9](docs/architecture/05-api-spec.md)). The [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) has the gates and what they do and do not show.
+
 ### Infrastructure (validated, not deployed)
 
 ```bash
@@ -124,6 +136,8 @@ schemas/            Event contracts as JSON Schema (generated: `fp-schemas expor
 docs/architecture/  Design package (01–08)
 docs/adr/           Architecture decision records
 docs/validation/    Per-milestone validation records
-.github/workflows/  ci (tests, Kustainer, e2e), infra (Terraform checks), build (images), deploy (manual, off by default)
+docs/evaluation/    Agent Evaluation Report (results in backend/evals/results/)
+.github/workflows/  ci (tests, Kustainer, e2e), evals (agent evaluation), infra (Terraform checks), build (images),
+                    deploy (manual, off by default)
 infra/              Terraform: bootstrap, modules, envs/dev|staging|prod (tier C), envs/free (tier B), scripts
 ```

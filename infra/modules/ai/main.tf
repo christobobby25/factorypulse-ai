@@ -106,7 +106,7 @@ resource "azurerm_role_assignment" "openai_users" {
 }
 
 resource "azurerm_role_assignment" "content_safety_users" {
-  for_each             = var.model_user_principal_ids
+  for_each             = merge(var.model_user_principal_ids, var.content_safety_user_principal_ids)
   scope                = azurerm_cognitive_account.content_safety.id
   role_definition_name = "Cognitive Services User"
   principal_id         = each.value

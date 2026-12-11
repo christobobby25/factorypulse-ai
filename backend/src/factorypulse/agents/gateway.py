@@ -1,6 +1,6 @@
 """Tool gateway (doc 06 §3): every agent tool call goes through the same pipeline
 
-    authorize → validate → execute (own tenant transaction, timeout, retry) → sanitize → log (agent_steps)
+    authorize → validate → execute (own tenant transaction, timeout, retry) → sanitize → screen → log (agent_steps)
 
 Tools call the same domain services as the REST API, under the run's *effective* principal, so tenant (RLS),
 scope (404) and permission (403, audited) checks are the API's, not reimplemented. Denials and errors go back to
@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import random
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -25,6 +26,7 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 
 from factorypulse.agents.llm import ToolCall, ToolSchema
 from factorypulse.agents.recorder import StepRecorder
+from factorypulse.agents.shield import PromptShield, quarantine, untrusted_fields
 from factorypulse.authz.engine import Principal
 from factorypulse.core import telemetry
 from factorypulse.core.db import Database
@@ -32,6 +34,7 @@ from factorypulse.core.errors import ConflictError, ForbiddenError, NotFoundErro
 from factorypulse.domain.context import Ctx
 
 log = logging.getLogger(__name__)
+UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
 MAX_RESULT_CHARS = 12_000
 TRANSIENT_RETRIES = 2
 
@@ -48,16 +51,27 @@ class RunContext:
     initiating_user_id: uuid.UUID | None
     incident_id: uuid.UUID | None
     trace_id: str | None = None
+    agent_key: str = ""
+    parent_run_id: uuid.UUID | None = None
+    # Orchestrator runs only: runs a specialist as a child run and returns its outcome (doc 06 §1).
+    spawn: Callable[[str, str, dict[str, Any]], Awaitable[dict[str, Any]]] | None = None
     # ref ("T3") -> (step id, tool key) for every successful tool result: the citable evidence of this run.
     evidence: dict[str, tuple[uuid.UUID, str]] = field(default_factory=dict)
     approval_request_ids: list[uuid.UUID] = field(default_factory=list)
+    handoffs: dict[str, int] = field(default_factory=dict)  # specialist -> handoffs made in this run
+    # Every id the run has legitimately seen (its task context and successful tool results). Findings may name
+    # no other id (doc 06 §5.5), so a model cannot smuggle in ids from another tenant or scope.
+    seen_ids: set[str] = field(default_factory=set)
+
+    def see(self, value: Any) -> None:
+        self.seen_ids.update(m.lower() for m in UUID_RE.findall(json.dumps(value, default=str)))
 
     def idempotency_key(self, tool_key: str, args: BaseModel) -> str:
         canonical = json.dumps(args.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
         return f"agent-run:{self.run_id}:{tool_key}:{hashlib.sha256(canonical.encode()).hexdigest()[:16]}"
 
 
-Handler = Callable[[Ctx, Any, RunContext], Awaitable[dict[str, Any]]]
+Handler = Callable[[Any, Any, RunContext], Awaitable[dict[str, Any]]]
 
 
 @dataclass(frozen=True)
@@ -69,6 +83,9 @@ class ToolSpec:
     handler: Handler
     side_effect: bool = False
     timeout_s: float = 10.0
+    # False for handoffs: the handler runs a whole child run and must not hold a transaction open meanwhile; it
+    # receives ``None`` instead of a ``Ctx``.
+    transactional: bool = True
 
     def schema(self) -> ToolSchema:
         params = self.args_model.model_json_schema()
@@ -98,9 +115,12 @@ def _truncate(data: dict[str, Any]) -> dict[str, Any]:
 
 
 class ToolGateway:
-    def __init__(self, run: RunContext, specs: list[ToolSpec], recorder: StepRecorder) -> None:
+    def __init__(
+        self, run: RunContext, specs: list[ToolSpec], recorder: StepRecorder, shield: PromptShield | None = None
+    ) -> None:
         self.run = run
         self.recorder = recorder
+        self.shield = shield
         self.specs = {s.key: s for s in specs}
 
     def authorized(self, spec: ToolSpec) -> bool:
@@ -135,6 +155,7 @@ class ToolGateway:
         detail: Any = None
         data: dict[str, Any] | None = None
         args_json: dict[str, Any] = call.arguments
+        flagged: list[dict[str, Any]] = []
         try:
             if spec is None:
                 error = "unknown_tool"
@@ -148,6 +169,7 @@ class ToolGateway:
                     detail = [{"loc": list(e["loc"]), "msg": e["msg"]} for e in exc.errors()][:10]
                 else:
                     data = _truncate(await self._execute(spec, args))
+                    flagged = await self._screen(data)
         except ForbiddenError:
             decision, error = "DENY", "not_authorized"
         except NotFoundError:
@@ -180,9 +202,39 @@ class ToolGateway:
         )
         if error is None and spec is not None:
             self.run.evidence[ref] = (step_id, spec.key)
+            self.run.see(data)
+        if flagged:
+            await self.recorder.guardrail_step(
+                summary={
+                    "check": "prompt_shield",
+                    "detector": getattr(self.shield, "name", "?"),
+                    "tool": call.name,
+                    "ref": ref,
+                    "quarantined": flagged,
+                },
+                error=f"{len(flagged)} untrusted field(s) quarantined in {ref}",
+            )
         return payload
 
+    async def _screen(self, data: dict[str, Any]) -> list[dict[str, Any]]:
+        """Quarantine untrusted text the shield flags (doc 06 §5.3). Returns what was withheld, for the log."""
+        if self.shield is None:
+            return []
+        fields = untrusted_fields(data)
+        if not fields:
+            return []
+        _, verdicts = await self.shield.screen(None, [text for _, text in fields])
+        flagged = []
+        for (path, _), verdict in zip(fields, verdicts, strict=True):
+            if verdict.attack:
+                quarantine(data, path, verdict.categories)
+                flagged.append({"field": "/".join(map(str, path)), "categories": list(verdict.categories)})
+        return flagged
+
     async def _execute(self, spec: ToolSpec, args: BaseModel) -> dict[str, Any]:
+        if not spec.transactional:
+            async with asyncio.timeout(spec.timeout_s):
+                return await spec.handler(None, args, self.run)
         for attempt in range(TRANSIENT_RETRIES + 1):
             try:
                 async with asyncio.timeout(spec.timeout_s):

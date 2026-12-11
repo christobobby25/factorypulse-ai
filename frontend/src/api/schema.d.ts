@@ -1397,8 +1397,11 @@ export interface components {
         };
         /** AgentRunCreate */
         AgentRunCreate: {
-            /** Agent Key */
-            agent_key?: "maintenance" | null;
+            /**
+             * Agent Key
+             * @description Default: the orchestrator, which delegates
+             */
+            agent_key?: ("orchestrator" | "maintenance" | "production" | "quality" | "supply_chain") | null;
             context?: components["schemas"]["RunContextIn"];
             /** Question */
             question: string;
@@ -1418,6 +1421,11 @@ export interface components {
             can_view_trace: boolean;
             /** Cancel Requested */
             cancel_requested: boolean;
+            /**
+             * Children
+             * @description Specialist runs this run delegated to
+             */
+            children?: components["schemas"]["ChildRunOut"][];
             /** Completion Tokens */
             completion_tokens: number;
             /** Cost Usd */
@@ -1449,6 +1457,8 @@ export interface components {
             output: {
                 [key: string]: unknown;
             } | null;
+            /** Parent Run Id */
+            parent_run_id: string | null;
             /** Prompt Tokens */
             prompt_tokens: number;
             /**
@@ -1505,6 +1515,8 @@ export interface components {
             output: {
                 [key: string]: unknown;
             } | null;
+            /** Parent Run Id */
+            parent_run_id: string | null;
             /** Prompt Tokens */
             prompt_tokens: number;
             /**
@@ -1971,6 +1983,32 @@ export interface components {
             first_invalid_event_id: number | null;
             /** Intact */
             intact: boolean;
+        };
+        /** ChildRunOut */
+        ChildRunOut: {
+            /** Agent Key */
+            agent_key: string;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Ended At */
+            ended_at: string | null;
+            /** Error */
+            error: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: string;
+            /** Step Count */
+            step_count: number;
         };
         /**
          * Criticality
@@ -3376,8 +3414,12 @@ export interface components {
         };
         /** RunContextIn */
         RunContextIn: {
+            /** Factory Id */
+            factory_id?: string | null;
             /** Incident Id */
             incident_id?: string | null;
+            /** Line Id */
+            line_id?: string | null;
             /** Machine Id */
             machine_id?: string | null;
         };
@@ -4021,6 +4063,8 @@ export interface operations {
                 status?: string | null;
                 agent_key?: string | null;
                 mine?: boolean;
+                /** @description Also list specialist child runs (always included when filtering by agent_key) */
+                include_children?: boolean;
                 cursor?: string | null;
                 limit?: number;
             };

@@ -90,6 +90,19 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 60.0
     llm_auth: Literal["key", "entra"] = "key"  # entra: Azure OpenAI with the workload's managed identity
     agent_lease_s: int = 300
+    # Input screening (doc 06 §5.3). local = built-in heuristic detector (zero cost); azure = Azure AI Content
+    # Safety Prompt Shields (validated in Terraform, not deployed: ADR-0007); off = tests only.
+    prompt_shield: Literal["local", "azure", "off"] = "local"
+    content_safety_endpoint: str | None = None  # https://<resource>.cognitiveservices.azure.com
+    content_safety_key: SecretStr | None = None  # unset in Azure: the workload's managed identity is used
+    # Knowledge index (doc 06 §6). postgres = full-text search in PostgreSQL; azure_search = Azure AI Search.
+    knowledge_backend: Literal["postgres", "azure_search"] = "postgres"
+    search_endpoint: str | None = None
+    search_index: str = "knowledge"
+
+    # MCP server (doc 01 §3). The protected resource's public URL (RFC 9728 metadata) and the scope it requires.
+    mcp_resource_url: str = "http://localhost:8001/mcp"
+    mcp_required_scope: str | None = None  # Entra: "api://<app-id>/access_as_user"
 
     # Telemetry (core/telemetry.py). OTLP for the local Aspire dashboard; Azure Monitor in Container Apps.
     otel_exporter_otlp_endpoint: str | None = None

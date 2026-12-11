@@ -49,6 +49,7 @@ TENANT_TABLES = [
     "quality_inspections",
     "defects",
     "integration_events",
+    "knowledge_documents",
 ]
 # Tables with organization_id that intentionally have no tenant RLS, with the reason.
 RLS_EXEMPT = {

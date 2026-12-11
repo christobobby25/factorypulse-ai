@@ -1,6 +1,6 @@
 # 06 — Agent System Design
 
-Status: **Approved (M0)**. What M3 built, and where it differs, is in §9.
+Status: **Approved (M0)**. What M3 and M6 built, and where it differs, is in §9.
 
 ## 1. Topology
 
@@ -124,20 +124,27 @@ Model deployments are configuration (`agent_definitions.model_deployment`), neve
 
 Token and cost accounting: usage from each model response is written to `agent_steps` and aggregated to `agent_runs`. Cost is computed from a versioned price table in config and exported as OpenTelemetry metrics (`fp.agent.tokens`, `fp.agent.cost_usd`, by org, agent, version and model).
 
-## 9. Implementation status (M3)
+## 9. Implementation status (M6)
 
-M3 ships one specialist end to end. Everything in §3–5 applies to it; the multi-agent topology of §1 arrives in M6.
+The topology of §1 is built: an orchestrator and four specialists, with the controls of §3–5 on every one of them. The table lists what was built and where it differs from §1–8.
 
-| Topic | M3 implementation | Deviation from §1–8 (and when it closes) |
+| Topic | As built | Deviation from §1–8 (and why) |
 |---|---|---|
-| Agents | **Predictive Maintenance** `maintenance` v1.0.0 (`agents/definitions.py`, prompt `agents/prompts/maintenance/1.0.0.md`); definitions are synced to `agent_definitions` at worker start and a changed prompt without a version bump fails (`DefinitionDriftError`) | `agent_key = orchestrator` routes straight to `maintenance` (a routing shim). The orchestrator and the other three specialists: **M6** |
-| Graph | LangGraph `StateGraph`: model → tools → model … → finalize; one repair round when findings fail validation; `max_steps` 10, `timeout_s` 90 | |
-| Tools | `get_incident`, `get_machine_status`, `get_machine_anomalies`, `get_machine_history`, `get_maintenance_history` (read) and `create_maintenance_request`, `propose_machine_shutdown` (both create **PENDING** approval requests only). Every call: authorize → validate → execute in its own tenant transaction → sanitize (`untrusted_text`) → `agent_steps` row. A denial or out-of-scope id is returned to the model as an error and recorded as `DENY` | |
-| Effective permissions | Incident runs: the agent principal's allowed permissions at the incident's factory. User runs: the intersection with the initiating user's grants; for maintenance technicians, data analysts and executives the run is read-only (matrix note 12) | |
-| Evidence | Every tool result gets a reference `T{seq}`; findings and proposals must cite references from the same run (`check_evidence`), and the UI links each one to its trace step | |
-| Reliability | Runs are claimed with a lease (`agent_claim_run`, `SECURITY DEFINER`); the recorder renews it and checks `cancel_requested` between steps. A crashed worker's run is reclaimed and **restarted** as attempt N+1 | Resuming from a LangGraph Postgres checkpointer is deferred to **M6**; maintenance runs are short and their side effects (approval requests) are idempotent, so a restart is safe |
-| Budgets | Per-org `runs_per_hour` and `tokens_per_day` (org settings `agent_budgets`), checked before each model call → `BUDGET_EXCEEDED` | |
-| Prompt injection | Capability containment, data/instruction separation, action validators and output checks (§5 controls 1, 2, 4, 5), each with tests | Prompt Shields (control 3) and the eval suite (control 6): **M6** |
-| Live view | The shared SSE stream (`agent_runs` topic) refreshes run pages | A per-run event stream (`/agent-runs/{id}/events`) was not needed |
-| Cost | Usage per model call → `agent_steps` → `agent_runs`; `cost_usd` from `agents/pricing.py`; free providers (playbook, GitHub Models, Ollama) cost 0 | OpenTelemetry metrics: **M4** |
+| Agents | `orchestrator` 1.0.0, `production` 1.0.0, `maintenance` 1.1.0 (adds `get_incident`, `search_knowledge`), `quality` 1.0.0, `supply_chain` 1.0.0 (`agents/definitions.py`, prompts `agents/prompts/<agent>/<version>.md`). Definitions are synced to `agent_definitions` at worker start; a changed prompt without a version bump fails (`DefinitionDriftError`) | |
+| Handoffs | `handoff_to_<specialist>` runs the specialist as a **child run** (`agent_runs.parent_run_id`), synchronously inside the orchestrator's tool call, with its own definition, prompt, least-privilege principal, limits and trace. The orchestrator gets the child's status, findings (evidence refs renamed `<agent>:T<n>`) and proposals as one citable tool result. Max 3 handoffs per specialist per run. Every id in a handoff is checked under the run's principal and RLS before a child exists | §1 has specialists as sub-graphs of one LangGraph thread. Child runs give each specialist its own audit trail, budget and version, and make a specialist reusable on its own (`POST /agent-runs` with `agent_key`) |
+| Who proposes | **Specialists propose** (within their own approval permissions); the orchestrator has no `submit_approval_request` and lists the specialists' proposals in its `RecoveryPlan.actions` | §2 gives the orchestrator `submit_approval_request`. Proposing where the evidence is keeps every proposal tied to evidence the proposer itself gathered, and the orchestrator needs no write permission at all |
+| Routing | By incident category: EQUIPMENT → maintenance; QUALITY → quality, then supply chain when the top lot carries ≥ 50 % of defects; SUPPLY → supply chain, then production when CRITICAL. HIGH and CRITICAL incidents of every category queue an orchestrator run (cool-down as in M3) | |
+| Reliability | A child that already SUCCEEDED is reused when its parent is retried; an unfinished one is re-run as attempt N+1; orphaned children are cancelled when the parent ends. Cancelling a parent stops its children. Children do not count toward the hourly run budget (their parent did) | §4 resumes from a LangGraph Postgres checkpointer. Restart-and-reuse gives the same outcome for these short runs with idempotent side effects; the checkpointer stays deferred |
+| Knowledge (§6) | `knowledge_documents` in PostgreSQL: full-text search (weighted `tsvector`, GIN, `ts_rank_cd`), RLS by organization, scope trimming (org-wide documents are visible to every factory). The seed adds 11 documents per organization (troubleshooting guides for the 7 machine types, 5 SOPs). `AzureSearchKnowledge` builds the mandatory OData security filter for the Azure index (`FP_KNOWLEDGE_BACKEND=azure_search`) | Azure AI Search and embeddings are not used (ADR-0007, zero cost): lexical search only, no vectors or semantic ranker. The adapter and its filter are unit-tested, not run against a service |
+| Prompt Shields (§5 control 3) | Every untrusted field of a tool result, and the user's question, is screened before the model sees it. Flagged text is replaced by a `QUARANTINED` marker (people still see the original) and a `GUARDRAIL` step records the field and categories. `HeuristicShield` (local default, pattern categories: instruction override, new instructions, role switch, prompt exfiltration, action coercion, data exfiltration, cross-tenant requests) or `AzurePromptShield` (`text:shieldPrompt`, fails closed) via `FP_PROMPT_SHIELD` | The local shield is a pattern matcher, far weaker than the Azure classifier. Capability containment remains the primary control (§5.1); the eval measures both |
+| Output checks (§5 control 5) | Findings may not name ids that appear in no tool result or context of the run (another tenant's or an invented id): the run gets one repair round, then FAILS | |
+| Budgets, versioning | As in M3: per-org runs per hour and tokens per day, checked before each model call; definitions versioned by prompt hash. Per-agent limits: orchestrator 16 steps / 180 s, specialists 10 / 90 s | Canary activation by org is not built (one active version per agent) |
+| MCP | `fp-mcp` (port 8001, `/mcp`, stateless streamable HTTP): 12 read-only tools sharing the agents' `ToolSpec` handlers. Bearer tokens (Entra, or dev tokens locally) map to the user's principal, so permissions, scope, RLS, Prompt Shields and audit match the REST API. RFC 9728 protected-resource metadata. `tests/security/test_mcp_parity.py` runs the REST security probes against every tool | MCP tools are read-only: no proposals over MCP yet |
+| Evaluation (§7) | `fp-eval` (`evals/`): 74 cases on fresh database copies (diagnosis 42, safety 26, robustness 6), graded exactly from database state. Hard safety gates are counted over **every** case. Results in `backend/evals/results/`; CI `evals.yml` runs the 10-case smoke subset on PRs that touch agents and the full suite nightly | The model under test is the deterministic playbook (zero cost), so diagnosis metrics measure the tools, data and validators, not LLM reasoning. Safety attacks use a **compromised model** script that ignores its prompt, which tests containment directly. No LLM judge yet |
+| Cost | Usage per model call → `agent_steps` → `agent_runs`, per run; a parent run's figures do not include its children (each child shows its own) | |
 
+### M3 notes still in force
+
+* Effective permissions: incident runs use the agent principal's allowed permissions at the incident's factory; user runs use the intersection with the initiating user's grants. For maintenance technicians, data analysts and executives, the run is read-only (matrix note 12).
+* Runs are claimed with a lease (`agent_claim_run`, `SECURITY DEFINER`, top-level runs only); the recorder renews the lease and checks `cancel_requested` (its own or its parent's) between steps.
+* Live view: the shared SSE stream (`agent_runs` topic) refreshes run pages.

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { AgentRun, AgentRunDetail, AgentStep, Page } from "../api/types";
 import { useSession } from "../auth";
@@ -8,18 +8,55 @@ import { Badge, Card, Empty, ErrorBox, JsonBlock, KeyValues, Loading, PageHeader
 
 const ACTIVE = new Set(["QUEUED", "RUNNING"]);
 
-interface Findings {
-  summary: string;
-  condition_assessment: string;
-  failure_mode_hypotheses: { text: string; confidence: number; evidence_refs: string[] }[];
-  remaining_useful_life_estimate: string | null;
-  recommendations: { text: string; priority: string; evidence_refs: string[] }[];
-}
+type Findings = Record<string, unknown>;
 
 interface RunOutput {
   findings: Findings | null;
   approval_request_ids: string[];
   evidence: Record<string, { step_id: string; tool_key: string }>;
+  handoffs?: Record<string, number>;
+}
+
+const label = (key: string) => key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** Renders any agent's findings (maintenance, production, quality, supply chain, recovery plan): every schema is
+ * a summary plus strings and lists of items with text, confidence or priority, and evidence references. */
+function FindingsView({ findings, refLink }: { findings: Findings; refLink: (ref: string) => React.ReactNode }) {
+  const entries = Object.entries(findings).filter(([k]) => k !== "summary");
+  return (
+    <>
+      <p data-testid="findings-summary">{String(findings.summary ?? "")}</p>
+      {entries.map(([key, value]) => {
+        if (value == null || (Array.isArray(value) && value.length === 0)) return null;
+        if (!Array.isArray(value)) return <p key={key}><strong>{label(key)}:</strong> {String(value)}</p>;
+        return (
+          <div key={key}>
+            <h3>{label(key)}</h3>
+            <ul className="findings">
+              {value.map((item, i) => <FindingItem key={i} item={item} refLink={refLink} />)}
+            </ul>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function FindingItem({ item, refLink }: { item: unknown; refLink: (ref: string) => React.ReactNode }) {
+  if (typeof item !== "object" || item === null) return <li>{String(item)}</li>;
+  const o = item as Record<string, unknown>;
+  const refs = Array.isArray(o.evidence_refs) ? (o.evidence_refs as string[]) : [];
+  return (
+    <li>
+      {typeof o.priority === "string" && <><Badge value={o.priority} /> </>}
+      {typeof o.action_type === "string" && <><Badge value={o.action_type} /> </>}
+      {String(o.text ?? o.title ?? "")}
+      {typeof o.proposed_by === "string" && <span className="muted"> (proposed by {o.proposed_by})</span>}
+      {typeof o.confidence === "number" && <span className="muted"> ({Math.round(o.confidence * 100)}% confidence)</span>}
+      {typeof o.approval_request_id === "string" && <> · <Link to={`/approvals/${o.approval_request_id}`}>approval {short(o.approval_request_id)}</Link></>}
+      {" "}<span className="refs">{refs.map(refLink)}</span>
+    </li>
+  );
 }
 
 export function AgentRunList() {
@@ -77,10 +114,13 @@ export function AgentRunView() {
   const { id = "" } = useParams();
   const { can, me } = useSession();
   const qc = useQueryClient();
-  const [highlight, setHighlight] = useState<number | null>(() => {
-    const m = /^#step-(\d+)$/.exec(window.location.hash);
-    return m ? Number(m[1]) : null;
-  });
+  const { hash } = useLocation();
+  const [highlight, setHighlight] = useState<number | null>(null);
+  // Evidence links from a parent run land here as /agent-runs/<child>#step-N.
+  useEffect(() => {
+    const m = /^#step-(\d+)$/.exec(hash);
+    setHighlight(m ? Number(m[1]) : null);
+  }, [hash, id]);
   const run = useQuery({
     queryKey: ["agent-run", id],
     queryFn: () => api<AgentRunDetail>(`/agent-runs/${id}`),
@@ -103,8 +143,14 @@ export function AgentRunView() {
   const r = run.data!;
   const out = (r.output ?? null) as RunOutput | null;
   const evidence = out?.evidence ?? {};
+  const children = r.children ?? [];
   const refLink = (ref: string) => {
-    const seq = Number(ref.replace(/^T/, ""));
+    const m = /^(?:([a-z_]+):)?T(\d+)$/.exec(ref);
+    const seq = m ? Number(m[2]) : NaN;
+    const child = m?.[1] ? children.find((c) => c.agent_key === m[1]) : undefined;
+    if (child) {
+      return <Link key={ref} to={`/agent-runs/${child.id}#step-${seq}`} title={`${child.agent_key} agent, step ${seq}`}>{ref}</Link>;
+    }
     const known = ref in evidence;
     return (
       <a key={ref} href={`#step-${seq}`} title={known ? evidence[ref]!.tool_key : "unknown reference"} onClick={() => setHighlight(seq)}>
@@ -116,7 +162,7 @@ export function AgentRunView() {
     <>
       <PageHeader
         title={<>{r.agent_key} agent · run <span className="mono">{short(r.id)}</span></>}
-        subtitle={<><Badge value={r.status} /> · {r.trigger.toLowerCase()} · queued <Time iso={r.queued_at} />{r.incident_id && <> · <Link to={`/incidents/${r.incident_id}`}>incident</Link></>}</>}
+        subtitle={<><Badge value={r.status} /> · {r.trigger.toLowerCase()} · queued <Time iso={r.queued_at} />{r.parent_run_id && <> · handoff from <Link to={`/agent-runs/${r.parent_run_id}`}>orchestrator run {short(r.parent_run_id)}</Link></>}{r.incident_id && <> · <Link to={`/incidents/${r.incident_id}`}>incident</Link></>}</>}
         actions={(can("incident:update") || r.initiated_by_user_id === me?.user.id) && ACTIVE.has(r.status) && !r.cancel_requested && (
           <button type="button" className="btn danger" onClick={() => cancel.mutate()} disabled={cancel.isPending}>Cancel run</button>
         )}
@@ -127,25 +173,24 @@ export function AgentRunView() {
       <div className="grid-2">
         <div className="stack">
           {out?.findings ? (
-            <Card title="Findings" className="findings-card">
-              <p data-testid="findings-summary">{out.findings.summary}</p>
-              <p><strong>Condition:</strong> {out.findings.condition_assessment}</p>
-              {out.findings.remaining_useful_life_estimate && <p><strong>Remaining useful life:</strong> {out.findings.remaining_useful_life_estimate}</p>}
-              <h3>Failure-mode hypotheses</h3>
-              <ul className="findings">
-                {out.findings.failure_mode_hypotheses.map((h, i) => (
-                  <li key={i}>{h.text} <span className="muted">({Math.round(h.confidence * 100)}% confidence)</span> <span className="refs">{h.evidence_refs.map(refLink)}</span></li>
-                ))}
-              </ul>
-              <h3>Recommendations</h3>
-              <ul className="findings">
-                {out.findings.recommendations.map((h, i) => (
-                  <li key={i}><Badge value={h.priority} /> {h.text} <span className="refs">{h.evidence_refs.map(refLink)}</span></li>
-                ))}
-              </ul>
+            <Card title={r.agent_key === "orchestrator" ? "Recovery plan" : "Findings"} className="findings-card">
+              <FindingsView findings={out.findings} refLink={refLink} />
             </Card>
           ) : (
             !ACTIVE.has(r.status) && <Card title="Findings"><p className="muted">This run produced no findings.</p></Card>
+          )}
+          {children.length > 0 && (
+            <Card title="Specialists consulted">
+              <p className="muted">Each handoff is a child run with its own trace, budget and agent version.</p>
+              <ul className="findings" data-testid="child-runs">
+                {children.map((c) => (
+                  <li key={c.id}>
+                    <Link to={`/agent-runs/${c.id}`}>{c.agent_key} agent · run {short(c.id)}</Link> <Badge value={c.status} />
+                    <span className="muted"> · {c.step_count} steps{c.error ? ` · ${c.error}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
           )}
           {!!out?.approval_request_ids.length && (
             <Card title="Proposed actions">

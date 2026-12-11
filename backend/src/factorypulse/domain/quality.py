@@ -399,6 +399,7 @@ async def pareto(
         where.append("d.scope_path <@ ANY(CAST(:paths AS ltree[]))")
         params["paths"] = list(paths)
     if line_id:
+        await load_asset(ctx, KINDS["line"], line_id)  # 404 outside the tenant or the caller's scopes
         where.append("d.line_id = :line")
         params["line"] = line_id
     if factory_id:

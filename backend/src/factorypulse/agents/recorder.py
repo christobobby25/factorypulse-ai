@@ -87,11 +87,14 @@ class StepRecorder:
             cancel = (
                 await session.execute(
                     text("""
-                        UPDATE agent_runs SET step_count = step_count + 1,
+                        UPDATE agent_runs r SET step_count = step_count + 1,
                             prompt_tokens = prompt_tokens + :pt, completion_tokens = completion_tokens + :ct,
                             cost_usd = cost_usd + :cost,
                             lease_expires_at = now() + make_interval(secs => :lease), updated_at = now()
-                        WHERE id = :run RETURNING cancel_requested
+                        WHERE r.id = :run
+                        -- a child run stops when its parent is cancelled
+                        RETURNING r.cancel_requested OR coalesce(
+                            (SELECT p.cancel_requested FROM agent_runs p WHERE p.id = r.parent_run_id), false)
                     """),
                     {
                         "pt": prompt_tokens,

@@ -101,13 +101,20 @@
           "agent_key": {
             "anyOf": [
               {
-                "const": "maintenance",
+                "enum": [
+                  "orchestrator",
+                  "maintenance",
+                  "production",
+                  "quality",
+                  "supply_chain"
+                ],
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Default: the orchestrator, which delegates",
             "title": "Agent Key"
           },
           "context": {
@@ -148,6 +155,14 @@
           "cancel_requested": {
             "title": "Cancel Requested",
             "type": "boolean"
+          },
+          "children": {
+            "description": "Specialist runs this run delegated to",
+            "items": {
+              "$ref": "#/components/schemas/ChildRunOut"
+            },
+            "title": "Children",
+            "type": "array"
           },
           "completion_tokens": {
             "title": "Completion Tokens",
@@ -245,6 +260,18 @@
             ],
             "title": "Output"
           },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
           "prompt_tokens": {
             "title": "Prompt Tokens",
             "type": "integer"
@@ -287,6 +314,7 @@
           "id",
           "agent_key",
           "agent_definition_id",
+          "parent_run_id",
           "incident_id",
           "trigger",
           "initiated_by_user_id",
@@ -408,6 +436,18 @@
             ],
             "title": "Output"
           },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
           "prompt_tokens": {
             "title": "Prompt Tokens",
             "type": "integer"
@@ -450,6 +490,7 @@
           "id",
           "agent_key",
           "agent_definition_id",
+          "parent_run_id",
           "incident_id",
           "trigger",
           "initiated_by_user_id",
@@ -1775,6 +1816,88 @@
           "first_invalid_event_id"
         ],
         "title": "ChainVerification",
+        "type": "object"
+      },
+      "ChildRunOut": {
+        "properties": {
+          "agent_key": {
+            "title": "Agent Key",
+            "type": "string"
+          },
+          "completion_tokens": {
+            "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "step_count": {
+            "title": "Step Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "agent_key",
+          "status",
+          "error",
+          "step_count",
+          "prompt_tokens",
+          "completion_tokens",
+          "cost_usd",
+          "started_at",
+          "ended_at"
+        ],
+        "title": "ChildRunOut",
         "type": "object"
       },
       "Criticality": {
@@ -5390,6 +5513,18 @@
       "RunContextIn": {
         "additionalProperties": false,
         "properties": {
+          "factory_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factory Id"
+          },
           "incident_id": {
             "anyOf": [
               {
@@ -5401,6 +5536,18 @@
               }
             ],
             "title": "Incident Id"
+          },
+          "line_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Id"
           },
           "machine_id": {
             "anyOf": [
@@ -7238,6 +7385,18 @@
             "schema": {
               "default": false,
               "title": "Mine",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Also list specialist child runs (always included when filtering by agent_key)",
+            "in": "query",
+            "name": "include_children",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also list specialist child runs (always included when filtering by agent_key)",
+              "title": "Include Children",
               "type": "boolean"
             }
           },
