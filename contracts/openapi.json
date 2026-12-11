@@ -564,6 +564,44 @@
         "title": "AgentRunRef",
         "type": "object"
       },
+      "AgentSection": {
+        "properties": {
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Status",
+            "type": "object"
+          },
+          "cost_usd": {
+            "title": "Cost Usd",
+            "type": "number"
+          },
+          "mean_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Seconds"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "by_status",
+          "cost_usd",
+          "mean_seconds"
+        ],
+        "title": "AgentSection",
+        "type": "object"
+      },
       "AgentStepOut": {
         "properties": {
           "arguments": {
@@ -1483,6 +1521,32 @@
         "title": "ApprovalPage",
         "type": "object"
       },
+      "ApprovalSection": {
+        "properties": {
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "pending_amount": {
+            "title": "Pending Amount",
+            "type": "number"
+          },
+          "pending_by_type": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Pending By Type",
+            "type": "object"
+          }
+        },
+        "required": [
+          "pending",
+          "pending_by_type",
+          "pending_amount"
+        ],
+        "title": "ApprovalSection",
+        "type": "object"
+      },
       "AtRiskOut": {
         "properties": {
           "available": {
@@ -1908,6 +1972,127 @@
         ],
         "title": "Criticality",
         "type": "string"
+      },
+      "DashboardSummary": {
+        "properties": {
+          "agents": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentSection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalSection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "factory_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factory Id"
+          },
+          "fleet": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FleetSection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "incidents": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IncidentSection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maintenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceSection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "production": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProductionSection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QualitySection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "supply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupplySection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "factory_id",
+          "start",
+          "end",
+          "production",
+          "incidents",
+          "fleet",
+          "maintenance",
+          "quality",
+          "supply",
+          "approvals",
+          "agents"
+        ],
+        "title": "DashboardSummary",
+        "type": "object"
       },
       "DecisionIn": {
         "additionalProperties": false,
@@ -2594,6 +2779,96 @@
         "title": "FactoryUpdate",
         "type": "object"
       },
+      "FleetMachine": {
+        "properties": {
+          "active_anomalies": {
+            "title": "Active Anomalies",
+            "type": "integer"
+          },
+          "asset_tag": {
+            "title": "Asset Tag",
+            "type": "string"
+          },
+          "health_score": {
+            "title": "Health Score",
+            "type": "number"
+          },
+          "machine_id": {
+            "format": "uuid",
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "asset_tag",
+          "name",
+          "state",
+          "health_score",
+          "active_anomalies"
+        ],
+        "title": "FleetMachine",
+        "type": "object"
+      },
+      "FleetSection": {
+        "properties": {
+          "below_60": {
+            "title": "Below 60",
+            "type": "integer"
+          },
+          "by_state": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By State",
+            "type": "object"
+          },
+          "machines": {
+            "title": "Machines",
+            "type": "integer"
+          },
+          "mean_health": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Health"
+          },
+          "reporting": {
+            "title": "Reporting",
+            "type": "integer"
+          },
+          "worst": {
+            "items": {
+              "$ref": "#/components/schemas/FleetMachine"
+            },
+            "title": "Worst",
+            "type": "array"
+          }
+        },
+        "required": [
+          "machines",
+          "reporting",
+          "by_state",
+          "mean_health",
+          "below_60",
+          "worst"
+        ],
+        "title": "FleetSection",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2895,6 +3170,52 @@
           "next_cursor"
         ],
         "title": "IncidentPage",
+        "type": "object"
+      },
+      "IncidentSection": {
+        "properties": {
+          "mean_hours_to_resolve": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Hours To Resolve"
+          },
+          "open_by_category": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Open By Category",
+            "type": "object"
+          },
+          "open_by_severity": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Open By Severity",
+            "type": "object"
+          },
+          "opened": {
+            "title": "Opened",
+            "type": "integer"
+          },
+          "resolved": {
+            "title": "Resolved",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open_by_severity",
+          "open_by_category",
+          "opened",
+          "resolved",
+          "mean_hours_to_resolve"
+        ],
+        "title": "IncidentSection",
         "type": "object"
       },
       "IncidentStatus": {
@@ -4255,6 +4576,32 @@
         "title": "MachineUpdate",
         "type": "object"
       },
+      "MaintenanceSection": {
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "open_by_priority": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Open By Priority",
+            "type": "object"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open_by_priority",
+          "overdue",
+          "completed"
+        ],
+        "title": "MaintenanceSection",
+        "type": "object"
+      },
       "MeOut": {
         "properties": {
           "organization": {
@@ -5026,6 +5373,144 @@
         "title": "ProductionOrderUpdate",
         "type": "object"
       },
+      "ProductionSection": {
+        "properties": {
+          "breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionTotals"
+            },
+            "title": "Breakdown",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ProductionTotals"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/ProductionTotals"
+            },
+            "title": "Trend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "totals",
+          "breakdown",
+          "trend"
+        ],
+        "title": "ProductionSection",
+        "type": "object"
+      },
+      "ProductionTotals": {
+        "properties": {
+          "attainment": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attainment"
+          },
+          "availability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Availability"
+          },
+          "downtime_minutes": {
+            "title": "Downtime Minutes",
+            "type": "integer"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "oee": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oee"
+          },
+          "performance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Performance"
+          },
+          "quality": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quality"
+          },
+          "units_produced": {
+            "title": "Units Produced",
+            "type": "integer"
+          },
+          "units_scrapped": {
+            "title": "Units Scrapped",
+            "type": "integer"
+          },
+          "units_target": {
+            "title": "Units Target",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "units_produced",
+          "units_target",
+          "units_scrapped",
+          "attainment",
+          "availability",
+          "performance",
+          "quality",
+          "oee",
+          "downtime_minutes"
+        ],
+        "title": "ProductionTotals",
+        "type": "object"
+      },
       "PurchaseLine": {
         "additionalProperties": false,
         "properties": {
@@ -5363,6 +5848,52 @@
           "reason"
         ],
         "title": "PurchaseRequestIn",
+        "type": "object"
+      },
+      "QualitySection": {
+        "properties": {
+          "defect_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defect Rate"
+          },
+          "defect_units": {
+            "title": "Defect Units",
+            "type": "integer"
+          },
+          "sampled_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sampled Units"
+          },
+          "top_defects": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Top Defects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "defect_units",
+          "top_defects",
+          "sampled_units",
+          "defect_rate"
+        ],
+        "title": "QualitySection",
         "type": "object"
       },
       "RoleAssignmentCreate": {
@@ -6246,6 +6777,82 @@
         "title": "SupplierUpdate",
         "type": "object"
       },
+      "SupplySection": {
+        "properties": {
+          "at_risk": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "At Risk",
+            "type": "array"
+          },
+          "at_risk_by_severity": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "At Risk By Severity",
+            "type": "object"
+          },
+          "delayed_purchase_orders": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delayed Purchase Orders"
+          },
+          "open_purchase_orders": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Purchase Orders"
+          },
+          "open_purchase_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Purchase Value"
+          },
+          "suppliers_by_status": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suppliers By Status"
+          }
+        },
+        "required": [
+          "at_risk_by_severity",
+          "at_risk",
+          "open_purchase_orders",
+          "open_purchase_value",
+          "delayed_purchase_orders",
+          "suppliers_by_status"
+        ],
+        "title": "SupplySection",
+        "type": "object"
+      },
       "TechnicianOut": {
         "properties": {
           "available": {
@@ -6450,6 +7057,192 @@
           "to_status"
         ],
         "title": "TransitionIn",
+        "type": "object"
+      },
+      "TwinEdge": {
+        "properties": {
+          "relation": {
+            "enum": [
+              "CONTAINS",
+              "INSTRUMENTS",
+              "FEEDS",
+              "DEPENDS_ON",
+              "SHARES_UTILITY"
+            ],
+            "title": "Relation",
+            "type": "string"
+          },
+          "source": {
+            "format": "uuid",
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "format": "uuid",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "relation"
+        ],
+        "title": "TwinEdge",
+        "type": "object"
+      },
+      "TwinGraph": {
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/TwinEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/TwinNode"
+            },
+            "title": "Nodes",
+            "type": "array"
+          },
+          "root_id": {
+            "format": "uuid",
+            "title": "Root Id",
+            "type": "string"
+          },
+          "root_kind": {
+            "enum": [
+              "organization",
+              "factory",
+              "department",
+              "line",
+              "machine",
+              "sensor"
+            ],
+            "title": "Root Kind",
+            "type": "string"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "root_id",
+          "root_kind",
+          "nodes",
+          "edges"
+        ],
+        "title": "TwinGraph",
+        "type": "object"
+      },
+      "TwinNode": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "context_only": {
+            "default": false,
+            "description": "An ancestor shown for orientation; the caller has no scope inside it",
+            "title": "Context Only",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "organization",
+              "factory",
+              "department",
+              "line",
+              "machine",
+              "sensor"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
+          },
+          "properties": {
+            "additionalProperties": true,
+            "title": "Properties",
+            "type": "object"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwinState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "code",
+          "parent_id"
+        ],
+        "title": "TwinNode",
+        "type": "object"
+      },
+      "TwinState": {
+        "properties": {
+          "active_anomalies": {
+            "title": "Active Anomalies",
+            "type": "integer"
+          },
+          "health_score": {
+            "title": "Health Score",
+            "type": "number"
+          },
+          "observed_at": {
+            "title": "Observed At",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "health_score",
+          "active_anomalies",
+          "observed_at"
+        ],
+        "title": "TwinState",
         "type": "object"
       },
       "UserCreate": {
@@ -8703,6 +9496,76 @@
         "summary": "Get Batch",
         "tags": [
           "production"
+        ]
+      }
+    },
+    "/api/v1/dashboards/summary": {
+      "get": {
+        "description": "KPIs per domain, each only when the caller may read that domain, all within the caller's scopes. Sections\nthe caller cannot read are null.",
+        "operationId": "dashboard_summary_api_v1_dashboards_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "factory_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Factory Id"
+            }
+          },
+          {
+            "description": "Period for flows (production, incidents, agents)",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "description": "Period for flows (production, incidents, agents)",
+              "maximum": 92,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Dashboard Summary",
+        "tags": [
+          "dashboards"
         ]
       }
     },
@@ -13086,6 +13949,21 @@
               ],
               "title": "To"
             }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "HOUR",
+              "enum": [
+                "HOUR",
+                "SHIFT",
+                "DAY"
+              ],
+              "title": "Granularity",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15044,6 +15922,162 @@
         "summary": "List Technicians",
         "tags": [
           "maintenance"
+        ]
+      }
+    },
+    "/api/v1/twin/export": {
+      "get": {
+        "description": "DTDL v3 models plus twins and relationships, shaped as an Azure Digital Twins import job.",
+        "operationId": "twin_export_api_v1_twin_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "const": "dtdl",
+              "default": "dtdl",
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "root",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Root"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Twin Export Api V1 Twin Export Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Twin Export",
+        "tags": [
+          "twin"
+        ]
+      }
+    },
+    "/api/v1/twin/graph": {
+      "get": {
+        "operationId": "twin_graph_api_v1_twin_graph_get",
+        "parameters": [
+          {
+            "description": "Organization, factory, department or line id",
+            "in": "query",
+            "name": "root",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Organization, factory, department or line id",
+              "title": "Root"
+            }
+          },
+          {
+            "description": "Levels below the root (default: to machines)",
+            "in": "query",
+            "name": "depth",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 5,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Levels below the root (default: to machines)",
+              "title": "Depth"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_sensors",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Sensors",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinGraph"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Twin Graph",
+        "tags": [
+          "twin"
         ]
       }
     },

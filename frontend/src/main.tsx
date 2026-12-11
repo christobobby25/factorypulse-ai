@@ -11,7 +11,13 @@ import { AgentRunList, AgentRunView } from "./pages/AgentRuns";
 import { ApprovalList, ApprovalView } from "./pages/Approvals";
 import { IncidentList, IncidentView } from "./pages/Incidents";
 import { Login } from "./pages/Login";
+import { Dashboard } from "./pages/Dashboard";
+import { MaintenancePage } from "./pages/Maintenance";
 import { Monitoring } from "./pages/Monitoring";
+import { LineList, LineView } from "./pages/Production";
+import { QualityPage } from "./pages/Quality";
+import { InventoryPage, SupplyPage } from "./pages/Supply";
+import { TwinPage } from "./pages/Twin";
 import { WorkOrderList, WorkOrderView } from "./pages/WorkOrders";
 import "./styles.css";
 
@@ -35,7 +41,7 @@ function Authed({ children }: { children: ReactNode }) {
 
 function Home() {
   const { can } = useSession();
-  return <Navigate to={can("telemetry:read") ? "/monitoring" : can("approval_request:read") ? "/approvals" : "/incidents"} replace />;
+  return <Navigate to={can("asset:read") ? "/dashboard" : can("telemetry:read") ? "/monitoring" : can("approval_request:read") ? "/approvals" : "/incidents"} replace />;
 }
 
 function App() {
@@ -44,6 +50,15 @@ function App() {
       <Route path="/login" element={<Login />} />
       <Route element={<Authed><Layout /></Authed>}>
         <Route index element={<Home />} />
+        <Route path="dashboard" element={<Dashboard />} />
+        <Route path="factories/:id" element={<Dashboard />} />
+        <Route path="lines" element={<LineList />} />
+        <Route path="lines/:id" element={<LineView />} />
+        <Route path="maintenance" element={<MaintenancePage />} />
+        <Route path="quality" element={<QualityPage />} />
+        <Route path="supply-chain" element={<SupplyPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
+        <Route path="twin" element={<TwinPage />} />
         <Route path="monitoring" element={<Monitoring />} />
         <Route path="incidents" element={<IncidentList />} />
         <Route path="incidents/:id" element={<IncidentView />} />

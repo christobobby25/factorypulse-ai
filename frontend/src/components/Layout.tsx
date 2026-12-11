@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../api/client";
 import type { Approval, Page } from "../api/types";
 import { useSession } from "../auth";
@@ -17,14 +18,29 @@ export function Layout() {
   });
   const pendingCount = pending.data?.items.length ?? 0;
   const role = me?.roles[0];
+  const [open, setOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => setOpen(false), [location.pathname]);
   return (
     <div className="shell">
-      <aside className="sidebar">
+      <aside className={`sidebar ${open ? "open" : ""}`}>
         <div className="brand">
           <img src="/favicon.svg" alt="" /> FactoryPulse AI
+          <button type="button" className="menu-toggle" aria-expanded={open} aria-controls="main-nav" onClick={() => setOpen((o) => !o)}>
+            {open ? "Close" : "Menu"}
+          </button>
         </div>
-        <nav className="nav" aria-label="Main">
+        <nav className="nav" id="main-nav" aria-label="Main">
+          {can("asset:read") && <NavLink to="/dashboard">Executive dashboard</NavLink>}
+          {can("asset:read") && <NavLink to="/twin">Digital twin</NavLink>}
+          <div className="group">Operations</div>
+          {can("asset:read") && <NavLink to="/lines">Production lines</NavLink>}
           {can("telemetry:read") && <NavLink to="/monitoring">Machine monitoring</NavLink>}
+          {can("telemetry:read") && <NavLink to="/maintenance">Predictive maintenance</NavLink>}
+          {(can("defect:read") || can("quality_inspection:read")) && <NavLink to="/quality">Quality</NavLink>}
+          {(can("supplier:read") || can("purchase_order:read")) && <NavLink to="/supply-chain">Supply chain</NavLink>}
+          {can("inventory_item:read") && <NavLink to="/inventory">Inventory</NavLink>}
+          <div className="group">Response</div>
           {can("incident:read") && <NavLink to="/incidents">Incidents</NavLink>}
           {can("agent_run:read") && <NavLink to="/agent-runs">Agent activity</NavLink>}
           {can("approval_request:read") && (

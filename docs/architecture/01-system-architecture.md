@@ -105,7 +105,7 @@ flowchart TB
 
 | Service | Runtime | Scales on | Responsibility |
 |---|---|---|---|
-| `web` | nginx serving the Vite build (Container App) | HTTP | React SPA |
+| `web` | nginx serving the Vite build (Container App) | HTTP | React SPA. Since M7: Executive Dashboard and Factory Overview (one `GET /dashboards/summary` read model), Production Lines, Predictive Maintenance, Quality, Supply Chain, Inventory and the Digital Twin view, beside the M3 pages. Charts are plain SVG (no chart library); navigation shows only what the role can read |
 | `api` | FastAPI + Uvicorn | HTTP concurrency | REST API, authorization, domain services, ADX queries, SSE live updates |
 | `mcp-server` | MCP Python SDK, low-level server, stateless streamable HTTP (as built, M6: `fp-mcp`, port 8001) | HTTP | Exposes the 12 read-only business tools. It calls the domain services through the agents' tool handlers (not the REST API), with the same authorization, RLS, Prompt Shields and audit |
 | `stream-processor` | Python, `azure-eventhub` async consumer | Event Hubs lag (KEDA) | Dedup, tumbling windows, feature extraction, rule/statistical detectors, machine state |

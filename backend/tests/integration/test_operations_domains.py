@@ -440,9 +440,12 @@ def test_rollups_are_idempotent_and_count_batch_units(
 
     first = asyncio.run(main())
     assert sum(first.values()) > 0
-    count = owner_exec(database, "SELECT count(*), sum(units_produced) FROM production_metrics")[0]
+    hours_sql = "SELECT count(*), sum(units_produced) FROM production_metrics WHERE granularity = 'HOUR'"
+    count = owner_exec(database, hours_sql)[0]
+    periods = owner_exec(database, "SELECT count(*) FROM production_metrics WHERE granularity <> 'HOUR'")[0]
     asyncio.run(main())
-    assert owner_exec(database, "SELECT count(*), sum(units_produced) FROM production_metrics")[0] == count
+    assert owner_exec(database, hours_sql)[0] == count
+    assert owner_exec(database, "SELECT count(*) FROM production_metrics WHERE granularity <> 'HOUR'")[0] == periods
     batch_units = owner_exec(
         database,
         "SELECT sum(units_produced) FROM production_batches WHERE ended_at > now() - interval '49 hours'",

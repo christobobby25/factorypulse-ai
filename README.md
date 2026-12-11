@@ -116,6 +116,17 @@ uv run fp-eval --suite smoke    # 10 evaluation cases (~17 s); --suite all runs 
 
 Open an incident's agent run in the web app to see the recovery plan, the specialists consulted and every tool call. The **MCP server** (`docker compose` service `mcp-server`, <http://localhost:8001/mcp>) exposes 12 read-only tools to external agents, with the same permissions, tenant isolation and audit as the API ([doc 05 §2.9](docs/architecture/05-api-spec.md)). The [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) has the gates and what they do and do not show.
 
+### Dashboards and digital twin (M7)
+
+Sign in as any role and the web app opens on the **Executive dashboard** (OEE, output against target, downtime, incidents, fleet health, stock-out risk, defects, approvals and agent activity, for every factory in the role's scope). From there: **Factory overview**, **Production lines** (OEE trend by hour, shift or day; machine health; orders), **Predictive maintenance**, **Quality** (Pareto by code, machine, lot or supplier), **Supply chain**, **Inventory**, and the **Digital twin**: every line as a lane of machines in process order, FEEDS and DEPENDS_ON links, live state, and a DTDL v3 export. Each page reads the real API, and each role sees only the pages and rows it may read. `make reseed` adds 14 days of synthetic production history (`--history-days`), so trends are populated before any live production; `make sim` adds live machine state.
+
+```bash
+make reseed && make sim DURATION=600   # then open http://localhost:8080
+curl -s -H "Authorization: Bearer $TOKEN" "localhost:8000/api/v1/twin/export?format=dtdl" | jq '.models | length'
+```
+
+See [M7 validation](docs/validation/M7.md).
+
 ### Infrastructure (validated, not deployed)
 
 ```bash

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, apiAll } from "../api/client";
 import type { Anomaly, MachineState, Page, Telemetry } from "../api/types";
 import { SeriesChart } from "../components/Chart";
@@ -15,7 +15,8 @@ export function Monitoring() {
   const live = useLive();
   const [state, setState] = useState("");
   const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const [selected, setSelected] = useState<string | null>(() => params.get("machine"));
   const base = useQuery({ queryKey: ["machine-states"], queryFn: () => apiAll<MachineState>("/machine-states") });
 
   // REST snapshot, overlaid with whatever the live stream has pushed since.

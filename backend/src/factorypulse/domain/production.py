@@ -326,10 +326,11 @@ async def list_metrics(
     factory_id: uuid.UUID | None,
     start: datetime | None,
     end: datetime | None,
+    granularity: Literal["HOUR", "SHIFT", "DAY"] = "HOUR",
 ) -> list[ProductionMetric]:
     start, end = _range(start, end)
     stmt = select(ProductionMetric).where(
-        ProductionMetric.granularity == "HOUR",
+        ProductionMetric.granularity == granularity,
         ProductionMetric.period_start >= start,
         ProductionMetric.period_start < end,
     )
@@ -477,4 +478,61 @@ async def rollup_hours(session: AsyncSession, org_id: uuid.UUID, start: datetime
     """Recompute hourly metrics for every active line of one tenant in ``[start, end]`` (idempotent upsert).
     The caller sets the tenant context."""
     result = await session.execute(ROLLUP_SQL, {"org": org_id, "start": start, "end": end})
+    return int(getattr(result, "rowcount", 0) or 0)
+
+
+# SHIFT and DAY rows are rolled up from HOUR rows in the factory's local time: days start at local midnight,
+# shifts at 06:00, 14:00 and 22:00 local. Factors are weighted as in ``metrics_summary`` (availability by observed
+# hours, performance by available target units), not averaged from hourly ratios.
+PERIOD_ROLLUP_SQL = text("""
+WITH hourly AS (
+    SELECT pm.line_id, pm.scope_path, f.timezone AS tz, pm.units_produced, pm.units_target, pm.units_scrapped,
+           pm.availability, pm.performance, pm.downtime_minutes, pm.period_start AT TIME ZONE f.timezone AS lt
+    FROM production_metrics pm
+    JOIN production_lines pl ON pl.id = pm.line_id
+    JOIN departments d ON d.id = pl.department_id
+    JOIN factories f ON f.id = d.factory_id
+    WHERE pm.organization_id = CAST(:org AS uuid)   -- explicit, not only RLS: owner connections (seed) bypass it
+      AND pm.granularity = 'HOUR' AND pm.period_start >= :start AND pm.period_start < :end
+),
+bucketed AS (
+    SELECT h.*, 'DAY' AS g, date_trunc('day', lt) AT TIME ZONE tz AS ps FROM hourly h
+    UNION ALL
+    SELECT h.*, 'SHIFT',
+           (date_trunc('day', lt - interval '6 hours') + interval '6 hours'
+            + floor(extract(epoch FROM lt - interval '6 hours' - date_trunc('day', lt - interval '6 hours'))
+                    / 28800) * interval '8 hours') AT TIME ZONE tz
+    FROM hourly h
+),
+agg AS (
+    SELECT line_id, min(scope_path::text) AS scope_path, g, ps,
+           sum(units_produced) AS produced, sum(units_target) AS target, sum(units_scrapped) AS scrapped,
+           sum(downtime_minutes) AS downtime, avg(availability) AS a,
+           sum(performance * availability * units_target) / nullif(
+               sum(availability * units_target) FILTER (WHERE performance IS NOT NULL), 0) AS p
+    FROM bucketed
+    WHERE ps >= :start   -- only periods wholly inside the window: earlier ones would be partial sums
+    GROUP BY line_id, g, ps
+)
+INSERT INTO production_metrics AS pm (id, organization_id, line_id, period_start, granularity, units_produced,
+    units_target, units_scrapped, availability, performance, quality, oee, downtime_minutes, computed_at, scope_path)
+SELECT gen_random_uuid(), CAST(:org AS uuid), line_id, ps, g, produced, target, scrapped,
+       round(a, 4), round(least(1, p), 4),
+       CASE WHEN produced > 0 THEN round((produced - scrapped)::numeric / produced, 4) END,
+       CASE WHEN produced > 0 AND a IS NOT NULL AND p IS NOT NULL
+            THEN round(a * least(1, p) * (produced - scrapped)::numeric / produced, 4) END,
+       downtime, now(), CAST(scope_path AS ltree)
+FROM agg
+ON CONFLICT (organization_id, line_id, granularity, period_start) DO UPDATE SET
+    units_produced = EXCLUDED.units_produced, units_target = EXCLUDED.units_target,
+    units_scrapped = EXCLUDED.units_scrapped, availability = EXCLUDED.availability,
+    performance = EXCLUDED.performance, quality = EXCLUDED.quality, oee = EXCLUDED.oee,
+    downtime_minutes = EXCLUDED.downtime_minutes, computed_at = now()
+""")
+
+
+async def rollup_periods(session: AsyncSession, org_id: uuid.UUID, start: datetime, end: datetime) -> int:
+    """Recompute the SHIFT and DAY rows of every period that overlaps ``[start, end)``. The window is widened by
+    a day (25 h: a DST day) so the earliest period is rebuilt from all of its hours."""
+    result = await session.execute(PERIOD_ROLLUP_SQL, {"org": org_id, "start": start - timedelta(hours=25), "end": end})
     return int(getattr(result, "rowcount", 0) or 0)

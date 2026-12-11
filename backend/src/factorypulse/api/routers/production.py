@@ -100,8 +100,11 @@ async def list_metrics(
     factory_id: uuid.UUID | None = None,
     start: Annotated[datetime | None, Query(alias="from")] = None,
     end: Annotated[datetime | None, Query(alias="to")] = None,
+    granularity: Literal["HOUR", "SHIFT", "DAY"] = "HOUR",
 ) -> Any:
-    return await svc.list_metrics(ctx, line_id=line_id, factory_id=factory_id, start=start, end=end)
+    return await svc.list_metrics(
+        ctx, line_id=line_id, factory_id=factory_id, start=start, end=end, granularity=granularity
+    )
 
 
 @router.get("/production-metrics/summary", response_model=list[MetricSummaryOut])

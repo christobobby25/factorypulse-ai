@@ -50,7 +50,7 @@ function DevLogin() {
     setError(null);
     try {
       await login(u);
-      navigate(u.role === "maintenance_manager" || u.role === "plant_manager" ? "/approvals" : "/monitoring");
+      navigate(u.role === "maintenance_manager" || u.role === "plant_manager" ? "/approvals" : "/");
     } catch (e) {
       setError(errorMessage(e));
     }

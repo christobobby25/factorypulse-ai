@@ -314,6 +314,7 @@ erDiagram
 * `integration_events (source, external_id, event_type, result)` with `UNIQUE (organization_id, source, external_id)` makes the ERP/MES feed idempotent.
 * `incidents` gains `category` (`EQUIPMENT`, `QUALITY`, `SUPPLY`, `PRODUCTION`) and `details jsonb` (business-rule evidence). `approval_requests` gains a generic target (`target_type`, `target_id`, replacing the machine-only link), `amount` and `policy jsonb`: the limit and plant-manager rules fixed when the request is submitted.
 * `production_metrics` is written only by the worker role (`fp_worker`); `fp_app` may read it. The rollup timer lists tenants through the `SECURITY DEFINER` function `tenant_ids()` and then works under each tenant's RLS context.
+* **M7, no schema change:** the same timer derives `SHIFT` and `DAY` rows from the `HOUR` rows of the last 25 hours. Periods are factory-local (shifts start 06:00, 14:00 and 22:00; days at local midnight, from `factories.timezone`); units, scrap and downtime are summed, availability is the mean of the hours, performance is weighted by `availability × target`, and quality and OEE are derived from the sums. Rows use the existing unique key, so reruns are idempotent. The seed (`fp-seed --history-days`, default 14) writes synthetic hourly history, including one slow line and one degrading line, so the dashboards have trends before any live production.
 
 ### 2.6 Agents, approvals, audit, messaging
 

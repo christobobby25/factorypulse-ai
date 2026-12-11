@@ -39,3 +39,24 @@ export interface Problem {
   detail?: string;
   errors?: { loc: (string | number)[]; msg: string }[];
 }
+
+// M7: dashboards, operations pages and the digital twin
+export type DashboardSummary = S["DashboardSummary"];
+export type ProductionTotals = S["ProductionTotals"];
+export type TwinGraph = S["TwinGraph"];
+export type TwinNode = S["TwinNode"];
+export type Factory = S["FactoryOut"];
+export type Line = S["LineOut"];
+export type LineHealth = S["LineHealthOut"];
+export type Metric = S["MetricOut"];
+export type MetricSummary = S["MetricSummaryOut"];
+export type ProductionOrder = S["ProductionOrderOut"];
+export type Defect = S["DefectOut"];
+export type Inspection = S["InspectionOut"];
+export type ParetoRow = S["ParetoRow"];
+export type Supplier = S["SupplierOut"];
+export type SupplierPerformance = S["SupplierPerformanceOut"];
+export type PurchaseOrder = S["PurchaseOrderOut"];
+export type InventoryItem = S["InventoryItemOut"];
+export type Movement = S["MovementOut"];
+export type AtRisk = S["AtRiskOut"];

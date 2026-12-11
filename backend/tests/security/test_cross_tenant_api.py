@@ -201,3 +201,28 @@ def test_operations_writes_cannot_reference_foreign_rows(client: Any, auth: Call
     assert pareto.status_code == 200
     ours = {s["id"] for s in client.get("/api/v1/suppliers", headers=auth("executive", A)).json()["items"]}
     assert not {row["key"] for row in pareto.json()} & ours
+
+
+# ---------------------------------------------------------------- M7 dashboards and digital twin
+
+
+def test_twin_and_dashboards_are_isolated(
+    client: Any, auth: Callable[..., dict[str, str]], acme_ids: dict[str, str]
+) -> None:
+    a, b = auth("executive", A), auth("executive", B)
+    ours = {n["id"] for n in client.get("/api/v1/twin/graph", headers=a).json()["nodes"]}
+    theirs_graph = client.get("/api/v1/twin/graph", headers=b).json()
+    theirs = {n["id"] for n in theirs_graph["nodes"]}
+    assert ours and theirs and not ours & theirs
+    assert not {e["source"] for e in theirs_graph["edges"]} & ours
+    export = client.get("/api/v1/twin/export", headers=b).json()
+    assert not {t["$dtId"] for t in export["twins"]} & ours
+    for root in (acme_ids["factories"], acme_ids["lines"]):
+        for path in ("/api/v1/twin/graph", "/api/v1/twin/export"):
+            r = client.get(path, headers=b, params={"root": root})
+            assert r.status_code == 404 and r.headers["content-type"] == "application/problem+json"
+    r = client.get("/api/v1/dashboards/summary", headers=b, params={"factory_id": acme_ids["factories"]})
+    assert r.status_code == 404
+    summary = client.get("/api/v1/dashboards/summary", headers=b).json()
+    assert not {row["key"] for row in summary["production"]["breakdown"]} & ours
+    assert not {m["machine_id"] for m in summary["fleet"]["worst"]} & ours

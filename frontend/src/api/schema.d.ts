@@ -278,6 +278,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboards/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dashboard Summary
+         * @description KPIs per domain, each only when the caller may read that domain, all within the caller's scopes. Sections
+         *     the caller cannot read are null.
+         */
+        get: operations["dashboard_summary_api_v1_dashboards_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/defects": {
         parameters: {
             query?: never;
@@ -1244,6 +1265,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Twin Export
+         * @description DTDL v3 models plus twins and relationships, shaped as an Azure Digital Twins import job.
+         */
+        get: operations["twin_export_api_v1_twin_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Twin Graph */
+        get: operations["twin_graph_api_v1_twin_graph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -1554,6 +1612,19 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** AgentSection */
+        AgentSection: {
+            /** By Status */
+            by_status: {
+                [key: string]: number;
+            };
+            /** Cost Usd */
+            cost_usd: number;
+            /** Mean Seconds */
+            mean_seconds: number | null;
+            /** Runs */
+            runs: number;
+        };
         /** AgentStepOut */
         AgentStepOut: {
             /** Arguments */
@@ -1851,6 +1922,17 @@ export interface components {
             /** Next Cursor */
             next_cursor: string | null;
         };
+        /** ApprovalSection */
+        ApprovalSection: {
+            /** Pending */
+            pending: number;
+            /** Pending Amount */
+            pending_amount: number;
+            /** Pending By Type */
+            pending_by_type: {
+                [key: string]: number;
+            };
+        };
         /** AtRiskOut */
         AtRiskOut: {
             /** Available */
@@ -2015,6 +2097,29 @@ export interface components {
          * @enum {string}
          */
         Criticality: "A" | "B" | "C";
+        /** DashboardSummary */
+        DashboardSummary: {
+            agents: components["schemas"]["AgentSection"] | null;
+            approvals: components["schemas"]["ApprovalSection"] | null;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Factory Id */
+            factory_id: string | null;
+            fleet: components["schemas"]["FleetSection"] | null;
+            incidents: components["schemas"]["IncidentSection"] | null;
+            maintenance: components["schemas"]["MaintenanceSection"] | null;
+            production: components["schemas"]["ProductionSection"] | null;
+            quality: components["schemas"]["QualitySection"] | null;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            supply: components["schemas"]["SupplySection"] | null;
+        };
         /** DecisionIn */
         DecisionIn: {
             /** Comment */
@@ -2260,6 +2365,41 @@ export interface components {
             /** Timezone */
             timezone?: string | null;
         };
+        /** FleetMachine */
+        FleetMachine: {
+            /** Active Anomalies */
+            active_anomalies: number;
+            /** Asset Tag */
+            asset_tag: string;
+            /** Health Score */
+            health_score: number;
+            /**
+             * Machine Id
+             * Format: uuid
+             */
+            machine_id: string;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+        };
+        /** FleetSection */
+        FleetSection: {
+            /** Below 60 */
+            below_60: number;
+            /** By State */
+            by_state: {
+                [key: string]: number;
+            };
+            /** Machines */
+            machines: number;
+            /** Mean Health */
+            mean_health: number | null;
+            /** Reporting */
+            reporting: number;
+            /** Worst */
+            worst: components["schemas"]["FleetMachine"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2386,6 +2526,23 @@ export interface components {
             items: components["schemas"]["IncidentOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** IncidentSection */
+        IncidentSection: {
+            /** Mean Hours To Resolve */
+            mean_hours_to_resolve: number | null;
+            /** Open By Category */
+            open_by_category: {
+                [key: string]: number;
+            };
+            /** Open By Severity */
+            open_by_severity: {
+                [key: string]: number;
+            };
+            /** Opened */
+            opened: number;
+            /** Resolved */
+            resolved: number;
         };
         /**
          * IncidentStatus
@@ -2925,6 +3082,17 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
+        /** MaintenanceSection */
+        MaintenanceSection: {
+            /** Completed */
+            completed: number;
+            /** Open By Priority */
+            open_by_priority: {
+                [key: string]: number;
+            };
+            /** Overdue */
+            overdue: number;
+        };
         /** MeOut */
         MeOut: {
             organization: components["schemas"]["OrganizationOut"];
@@ -3219,6 +3387,39 @@ export interface components {
             /** Status */
             status?: ("PLANNED" | "RELEASED" | "IN_PROGRESS" | "ON_HOLD" | "COMPLETED" | "CANCELLED") | null;
         };
+        /** ProductionSection */
+        ProductionSection: {
+            /** Breakdown */
+            breakdown: components["schemas"]["ProductionTotals"][];
+            totals: components["schemas"]["ProductionTotals"];
+            /** Trend */
+            trend: components["schemas"]["ProductionTotals"][];
+        };
+        /** ProductionTotals */
+        ProductionTotals: {
+            /** Attainment */
+            attainment: number | null;
+            /** Availability */
+            availability: number | null;
+            /** Downtime Minutes */
+            downtime_minutes: number;
+            /** Key */
+            key?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Oee */
+            oee: number | null;
+            /** Performance */
+            performance: number | null;
+            /** Quality */
+            quality: number | null;
+            /** Units Produced */
+            units_produced: number;
+            /** Units Scrapped */
+            units_scrapped: number;
+            /** Units Target */
+            units_target: number;
+        };
         /** PurchaseLine */
         PurchaseLine: {
             /**
@@ -3354,6 +3555,19 @@ export interface components {
              * Format: uuid
              */
             supplier_id: string;
+        };
+        /** QualitySection */
+        QualitySection: {
+            /** Defect Rate */
+            defect_rate: number | null;
+            /** Defect Units */
+            defect_units: number;
+            /** Sampled Units */
+            sampled_units: number | null;
+            /** Top Defects */
+            top_defects: {
+                [key: string]: unknown;
+            }[];
         };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
@@ -3671,6 +3885,27 @@ export interface components {
             /** Status Note */
             status_note?: string | null;
         };
+        /** SupplySection */
+        SupplySection: {
+            /** At Risk */
+            at_risk: {
+                [key: string]: unknown;
+            }[];
+            /** At Risk By Severity */
+            at_risk_by_severity: {
+                [key: string]: number;
+            };
+            /** Delayed Purchase Orders */
+            delayed_purchase_orders: number | null;
+            /** Open Purchase Orders */
+            open_purchase_orders: number | null;
+            /** Open Purchase Value */
+            open_purchase_value: number | null;
+            /** Suppliers By Status */
+            suppliers_by_status: {
+                [key: string]: number;
+            } | null;
+        };
         /** TechnicianOut */
         TechnicianOut: {
             /** Available */
@@ -3761,6 +3996,87 @@ export interface components {
              * @enum {string}
              */
             to_status: "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+        };
+        /** TwinEdge */
+        TwinEdge: {
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "CONTAINS" | "INSTRUMENTS" | "FEEDS" | "DEPENDS_ON" | "SHARES_UTILITY";
+            /**
+             * Source
+             * Format: uuid
+             */
+            source: string;
+            /**
+             * Target
+             * Format: uuid
+             */
+            target: string;
+        };
+        /** TwinGraph */
+        TwinGraph: {
+            /** Edges */
+            edges: components["schemas"]["TwinEdge"][];
+            /** Nodes */
+            nodes: components["schemas"]["TwinNode"][];
+            /**
+             * Root Id
+             * Format: uuid
+             */
+            root_id: string;
+            /**
+             * Root Kind
+             * @enum {string}
+             */
+            root_kind: "organization" | "factory" | "department" | "line" | "machine" | "sensor";
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /** TwinNode */
+        TwinNode: {
+            /** Code */
+            code: string | null;
+            /**
+             * Context Only
+             * @description An ancestor shown for orientation; the caller has no scope inside it
+             * @default false
+             */
+            context_only: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "organization" | "factory" | "department" | "line" | "machine" | "sensor";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Properties */
+            properties?: {
+                [key: string]: unknown;
+            };
+            state?: components["schemas"]["TwinState"] | null;
+        };
+        /** TwinState */
+        TwinState: {
+            /** Active Anomalies */
+            active_anomalies: number;
+            /** Health Score */
+            health_score: number;
+            /** Observed At */
+            observed_at: string;
+            /** State */
+            state: string;
         };
         /** UserCreate */
         UserCreate: {
@@ -4606,6 +4922,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dashboard_summary_api_v1_dashboards_summary_get: {
+        parameters: {
+            query?: {
+                factory_id?: string | null;
+                /** @description Period for flows (production, incidents, agents) */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardSummary"];
                 };
             };
             /** @description Validation Error */
@@ -6368,6 +6717,7 @@ export interface operations {
                 factory_id?: string | null;
                 from?: string | null;
                 to?: string | null;
+                granularity?: "HOUR" | "SHIFT" | "DAY";
             };
             header?: never;
             path?: never;
@@ -7270,6 +7620,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TechnicianOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    twin_export_api_v1_twin_export_get: {
+        parameters: {
+            query?: {
+                format?: "dtdl";
+                root?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    twin_graph_api_v1_twin_graph_get: {
+        parameters: {
+            query?: {
+                /** @description Organization, factory, department or line id */
+                root?: string | null;
+                /** @description Levels below the root (default: to machines) */
+                depth?: number | null;
+                include_sensors?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinGraph"];
                 };
             };
             /** @description Validation Error */

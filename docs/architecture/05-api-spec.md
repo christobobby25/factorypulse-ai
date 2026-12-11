@@ -48,9 +48,10 @@ Status: **Implemented through M3** for §2.1–2.3, 2.5 and 2.7 (deviations are 
 | `GET/POST /sensors` · `GET/PATCH/DELETE /sensors/{id}` | `asset:*` | M1. Filters: any ancestor id, `sensor_type` |
 | `GET/POST /machine-models` · `GET/PATCH /machine-models/{id}` | `asset:*` | M1. Validated operating envelopes per sensor type |
 
+| `GET /twin/graph?root&depth&include_sensors` | `asset:read` (+ `telemetry:read` for state) | **M7.** `root`: organization, factory, department or line id (default: the organization); `depth` 1–5 levels below it (default: down to machines; sensors only with `include_sensors=true`). Nodes carry `kind`, `code`, `parent_id`, `properties` (machines: type, criticality, line position, manufacturer, model) and, for callers with `telemetry:read`, live `state` (state, health score, active anomalies, observed at). Edges: `CONTAINS`, `INSTRUMENTS`, and the process relationships `FEEDS`, `DEPENDS_ON`, `SHARES_UTILITY`. Nodes inside the caller's scopes are returned; their ancestors appear as `context_only` (name and code, no properties). 404 when `root` is outside scope |
+| `GET /twin/export?format=dtdl&root` | `asset:read` | **M7.** DTDL v3 interfaces (`dtmi:factorypulse:<Kind>;1`) plus twins and relationships for the same nodes, shaped as an Azure Digital Twins import job (header, models, twins, relationships), so a later move to ADT is an import (ADR-0003) |
+
 Routes are flat with parent ids in the body or query (rather than nested paths), so every kind has the same list, filter and pagination behaviour. Unsupported filters return 422.
-| `GET /twin/graph?root={org\|factory\|line id}&depth=n` | `asset:read` | Nodes (with live state) and edges (`CONTAINS`, `FEEDS`, `DEPENDS_ON`, `INSTRUMENTS`) |
-| `GET /twin/export?format=dtdl` | `asset:read` | DTDL v3-compatible JSON |
 
 ### 2.3 Telemetry, anomalies, incidents
 
@@ -73,13 +74,13 @@ Routes are flat with parent ids in the body or query (rather than nested paths),
 |---|---|
 | `GET/POST /production-orders` · `GET/PATCH /production-orders/{id}` | `production_order:*` |
 | `GET /production-orders/{id}/batches` · `GET /batches/{id}` | `production_order:read` |
-| `GET /production-metrics?line_id&factory_id&from&to` | `production_metric:read` |
+| `GET /production-metrics?line_id&factory_id&from&to&granularity` | `production_metric:read` |
 | `GET /production-metrics/summary?group_by=factory\|line` | `production_metric:read` |
 | `POST /schedule-changes` (creates an approval request) | `approval_request:create` + `production_schedule:read` |
 | `GET/POST /quality-inspections` · `GET /quality-inspections/{id}` | `quality_inspection:*` |
 | `GET/POST /defects` · `GET /defects/{id}` · `GET /defects/pareto?from&to&group_by` | `defect:*` |
 
-As built (M5): metrics are hourly rows written by the correlator's rollup timer (`HOUR` granularity only so far); `group_by` for the Pareto is `defect_code`, `category`, `machine`, `lot`, `supplier` or `line`, with shares of all defect units. `POST /schedule-changes` always returns `201` + the approval request (never changes the order directly); a change that ends after the due date or moves line escalates to factory scope and needs a Plant Manager among the approvers. Lists of a resource the caller cannot read anywhere return an empty page, as elsewhere.
+As built (M5, M7): metrics are hourly rows written by the correlator's rollup timer; since M7 the same timer also writes `SHIFT` (06:00, 14:00, 22:00 factory-local) and `DAY` (local midnight) rows from them, and `granularity=HOUR|SHIFT|DAY` (default `HOUR`) selects which; `group_by` for the Pareto is `defect_code`, `category`, `machine`, `lot`, `supplier` or `line`, with shares of all defect units. `POST /schedule-changes` always returns `201` + the approval request (never changes the order directly); a change that ends after the due date or moves line escalates to factory scope and needs a Plant Manager among the approvers. Lists of a resource the caller cannot read anywhere return an empty page, as elsewhere.
 
 ### 2.5 Maintenance
 
@@ -118,6 +119,14 @@ As built (M5): metrics are hourly rows written by the correlator's rollup timer 
 | `POST /approvals/{id}/decision` `{decision, comment}` | `<action_type>:approve` | SoD rules (API and database triggers); `If-Match` and `Idempotency-Key` both required. A replay returns the stored response with `Idempotent-Replayed: true` |
 | `POST /approvals/{id}/cancel` | requester | |
 | `POST /approvals/{id}/retry-execution` | `<action_type>:approve` | Only from `EXECUTION_FAILED`; audited |
+
+### 2.7a Dashboards (as built, M7)
+
+| Method & path | Perm | Notes |
+|---|---|---|
+| `GET /dashboards/summary?factory_id&days` | any authenticated user; each section needs its domain's read permission | One read model for the Executive Dashboard (whole organization) and the Factory Overview (`factory_id`; 404 outside scope). `days` 1–92, default 7. Sections: `production` (totals, breakdown per factory or per line, trend per factory-local day), `incidents`, `fleet` (machines by state, mean health, worst five), `maintenance`, `quality` (defect units, top codes, defect rate), `supply` (stock-out risk, open and delayed purchase orders, suppliers by status), `approvals` (pending, by type, amount), `agents` (runs, status, model cost). A section is `null` when the caller lacks its permission, and every query is limited to the caller's scopes, so totals equal what the domain pages show that caller |
+
+The Production Lines, Predictive Maintenance, Quality, Supply Chain and Inventory pages read the domain endpoints above directly; there is no page-specific API.
 
 ### 2.8 Simulator and system
 

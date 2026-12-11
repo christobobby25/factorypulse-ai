@@ -14,6 +14,7 @@ from factorypulse.api.routers import (
     agents,
     approvals,
     assets,
+    dashboards,
     dev_auth,
     identity,
     integrations,
@@ -24,6 +25,7 @@ from factorypulse.api.routers import (
     stream,
     supply,
     system,
+    twin,
 )
 from factorypulse.auth.dev_issuer import DevIssuer
 from factorypulse.auth.tokens import TokenValidator
@@ -118,6 +120,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(production.router, prefix=API_PREFIX)
     app.include_router(quality.router, prefix=API_PREFIX)
     app.include_router(supply.router, prefix=API_PREFIX)
+    app.include_router(twin.router, prefix=API_PREFIX)
+    app.include_router(dashboards.router, prefix=API_PREFIX)
     app.include_router(integrations.router, prefix=API_PREFIX)
     app.include_router(stream.router, prefix=API_PREFIX)
     if dev_issuer is not None:
