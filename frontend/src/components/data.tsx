@@ -123,7 +123,7 @@ export function TrendChart({ series, percent = false, height = 170, target }: { 
             <text className="axis" x={P.l - 6} y={y(t) + 3} textAnchor="end">{fmt(t)}</text>
           </g>
         ))}
-        {labels.map((l, i) => ((i % every === 0 && labels.length - 1 - i >= every / 2) || i === labels.length - 1) && (
+        {labels.map((l, i) => ((i % every === 0 && labels.length - 1 - i >= every) || i === labels.length - 1) && (
           <text key={l + i} className="axis" x={x(i)} y={H - 6} textAnchor={labels.length > 1 && i === labels.length - 1 ? "end" : "middle"}>{l}</text>
         ))}
         {target != null && <line className="limit warn" x1={P.l} x2={W - P.r} y1={y(target)} y2={y(target)} />}

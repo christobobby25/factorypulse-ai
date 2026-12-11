@@ -2,7 +2,7 @@
 
 A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
 
-> **Status: Milestone 6 (multi-agent and MCP) complete** ([M6 validation](docs/validation/M6.md) · [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) · [M5](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+> **Status: Milestone 8 (administration) complete** ([M8 validation](docs/validation/M8.md) · [M7](docs/validation/M7.md) · [M6](docs/validation/M6.md) · [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) · [M5](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
 
 ## Design package
 
@@ -126,6 +126,19 @@ curl -s -H "Authorization: Bearer $TOKEN" "localhost:8000/api/v1/twin/export?for
 ```
 
 See [M7 validation](docs/validation/M7.md).
+
+### Administration (M8)
+
+The **Administration** menu appears for roles that may use it. **Users**: invite a user by Entra object id, enable or disable an account, grant and remove scoped roles (the API refuses escalation). **Roles and permissions**: the role × resource matrix from the permission catalog. **Audit log**: filter by action (exact or `prefix.*`), outcome, resource and date, open an event's details, and **verify the hash chain**. **Technicians**: shift, skills and availability (maintenance managers). **Simulator**: queue a scenario for a factory, watch its progress and stop it; the `sim-runner` worker streams it in real time through the normal pipeline, one run per organization at a time. **System monitoring**: worker heartbeats, queue depth and dead letters, telemetry freshness, agent failure rate, and hourly activity for the organization.
+
+```bash
+docker compose up -d                     # includes sim-runner; sign in as Org Admin → Administration → Simulator
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"scenario":"overheating","duration_s":900,"line_limit":1}' localhost:8000/api/v1/simulator/runs
+curl -s -H "Authorization: Bearer $TOKEN" localhost:8000/api/v1/system/health | jq .status
+```
+
+See [M8 validation](docs/validation/M8.md).
 
 ### Infrastructure (validated, not deployed)
 

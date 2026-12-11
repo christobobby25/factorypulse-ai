@@ -60,3 +60,16 @@ export type PurchaseOrder = S["PurchaseOrderOut"];
 export type InventoryItem = S["InventoryItemOut"];
 export type Movement = S["MovementOut"];
 export type AtRisk = S["AtRiskOut"];
+
+// M8: administration
+export type User = S["UserOut"];
+export type RoleAssignment = S["RoleAssignmentOut"];
+export type Role = S["RoleOut"];
+export type Permission = S["PermissionOut"];
+export type AuditEvent = S["AuditEventOut"];
+export type ChainVerification = S["ChainVerification"];
+export type Scenario = S["Scenario"];
+export type SimulatorRun = S["SimulatorRunOut"];
+export type SystemHealth = S["SystemHealth"];
+export type MetricsSummary = S["MetricsSummary"];
+export type Department = S["DepartmentOut"];

@@ -1178,6 +1178,81 @@ export interface paths {
         patch: operations["update_sensor"];
         trace?: never;
     };
+    "/api/v1/simulator/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_api_v1_simulator_runs_get"];
+        put?: never;
+        /**
+         * Start Run
+         * @description Queue a real-time run. 409 while another run of the organization is queued or running.
+         */
+        post: operations["start_run_api_v1_simulator_runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/simulator/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_simulator_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/simulator/runs/{run_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Run
+         * @description A queued run ends at once (STOPPED); a running one moves to STOPPING and its runner stops within seconds.
+         */
+        post: operations["stop_run_api_v1_simulator_runs__run_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/simulator/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Scenarios */
+        get: operations["list_scenarios_api_v1_simulator_scenarios_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stream": {
         parameters: {
             query?: never;
@@ -1248,6 +1323,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System Health
+         * @description Workers, queues, dead letters, telemetry freshness and agent health, as this tenant may see them.
+         */
+        get: operations["system_health_api_v1_system_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/metrics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System Metrics
+         * @description Tenant activity over the last ``hours``: totals and an hourly series.
+         */
+        get: operations["system_metrics_api_v1_system_metrics_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/technicians": {
         parameters: {
             query?: never;
@@ -1263,6 +1378,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/technicians/{technician_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Technician
+         * @description Availability, shift, skills or name (M8). Audited with the before and after values.
+         */
+        patch: operations["update_technician_api_v1_technicians__technician_id__patch"];
         trace?: never;
     };
     "/api/v1/twin/export": {
@@ -1452,6 +1587,19 @@ export interface components {
             tool_keys: string[];
             /** Version */
             version: string;
+        };
+        /** AgentHealth */
+        AgentHealth: {
+            /** Failed 24H */
+            failed_24h: number;
+            /** Failure Rate */
+            failure_rate: number | null;
+            /** Oldest Queued S */
+            oldest_queued_s: number | null;
+            /** Queued */
+            queued: number;
+            /** Runs 24H */
+            runs_24h: number;
         };
         /** AgentRunCreate */
         AgentRunCreate: {
@@ -1997,6 +2145,8 @@ export interface components {
             action: string;
             /** Actor Id */
             actor_id: string | null;
+            /** Actor Name */
+            actor_name?: string | null;
             /** Actor Type */
             actor_type: string;
             /** Details */
@@ -2092,6 +2242,18 @@ export interface components {
             /** Step Count */
             step_count: number;
         };
+        /** Component */
+        Component: {
+            /** Detail */
+            detail: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded" | "down" | "idle";
+        };
         /**
          * Criticality
          * @enum {string}
@@ -2119,6 +2281,24 @@ export interface components {
              */
             start: string;
             supply: components["schemas"]["SupplySection"] | null;
+        };
+        /** DeadLetter */
+        DeadLetter: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Error */
+            last_error: string | null;
+            /** Queue */
+            queue: string;
+            /** Seq */
+            seq: number;
+            /** Type */
+            type: string;
         };
         /** DecisionIn */
         DecisionIn: {
@@ -2404,6 +2584,24 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HourPoint */
+        HourPoint: {
+            /** Agent Runs */
+            agent_runs: number;
+            /** Anomalies */
+            anomalies: number;
+            /** Approvals Decided */
+            approvals_decided: number;
+            /**
+             * Hour
+             * Format: date-time
+             */
+            hour: string;
+            /** Incidents */
+            incidents: number;
+            /** Readings */
+            readings: number;
         };
         /** IncidentDetailOut */
         IncidentDetailOut: {
@@ -3169,6 +3367,49 @@ export interface components {
             /** Units Target */
             units_target: number;
         };
+        /** MetricsSummary */
+        MetricsSummary: {
+            /** Actions Executed */
+            actions_executed: number;
+            /** Agent Cost Usd */
+            agent_cost_usd: number;
+            /** Agent Failures */
+            agent_failures: number;
+            /** Agent Runs */
+            agent_runs: number;
+            /** Agent Tokens */
+            agent_tokens: number;
+            /** Anomalies */
+            anomalies: number;
+            /** Approvals Decided */
+            approvals_decided: number;
+            /** Approvals Requested */
+            approvals_requested: number;
+            /** Audit Events */
+            audit_events: number;
+            /** Denied Requests */
+            denied_requests: number;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Hourly */
+            hourly: components["schemas"]["HourPoint"][];
+            /** Incidents Opened */
+            incidents_opened: number;
+            /** Incidents Resolved */
+            incidents_resolved: number;
+            /** Readings */
+            readings: number;
+            /** Simulator Runs */
+            simulator_runs: number;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
         /** MovementOut */
         MovementOut: {
             /** Approval Request Id */
@@ -3285,6 +3526,17 @@ export interface components {
             key: string;
             /** Resource */
             resource: string;
+        };
+        /** Pipeline */
+        Pipeline: {
+            /** Freshness S */
+            freshness_s: number | null;
+            /** Last Observed At */
+            last_observed_at: string | null;
+            /** Machines */
+            machines: number;
+            /** Reporting */
+            reporting: number;
         };
         /** ProductionOrderCreate */
         ProductionOrderCreate: {
@@ -3569,6 +3821,19 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** QueueStatus */
+        QueueStatus: {
+            /** Dead */
+            dead: number;
+            /** Done Last Hour */
+            done_last_hour: number;
+            /** Oldest Pending S */
+            oldest_pending_s: number | null;
+            /** Pending */
+            pending: number;
+            /** Queue */
+            queue: string;
+        };
         /** RoleAssignmentCreate */
         RoleAssignmentCreate: {
             /** Expires At */
@@ -3636,6 +3901,17 @@ export interface components {
             line_id?: string | null;
             /** Machine Id */
             machine_id?: string | null;
+        };
+        /** Scenario */
+        Scenario: {
+            /** Description */
+            description: string;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Suggested Duration S */
+            suggested_duration_s: number;
         };
         /** ScheduleChangeIn */
         ScheduleChangeIn: {
@@ -3780,6 +4056,82 @@ export interface components {
          * @enum {string}
          */
         Severity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+        /** SimulatorRunCreate */
+        SimulatorRunCreate: {
+            /**
+             * Duration S
+             * @default 900
+             */
+            duration_s: number;
+            /** Factory Id */
+            factory_id?: string | null;
+            /** Line Limit */
+            line_limit?: number | null;
+            /** Scenario */
+            scenario: string;
+            /**
+             * Seed
+             * @default 42
+             */
+            seed: number;
+        };
+        /** SimulatorRunOut */
+        SimulatorRunOut: {
+            /** Duration S */
+            duration_s: number;
+            /** Error */
+            error: string | null;
+            /** Factory Code */
+            factory_code: string | null;
+            /** Factory Id */
+            factory_id: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Heartbeat At */
+            heartbeat_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Line Limit */
+            line_limit: number | null;
+            /** Machines */
+            machines: number | null;
+            /** Messages Sent */
+            messages_sent: number;
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            /** Requested By */
+            requested_by: string | null;
+            /** Requested By Name */
+            requested_by_name: string | null;
+            /** Scenario */
+            scenario: string;
+            /** Seed */
+            seed: number;
+            /** Simulated S */
+            simulated_s: number;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "QUEUED" | "RUNNING" | "STOPPING" | "COMPLETED" | "STOPPED" | "FAILED";
+            /** Stop Requested By */
+            stop_requested_by: string | null;
+        };
+        /** SimulatorRunPage */
+        SimulatorRunPage: {
+            /** Items */
+            items: components["schemas"]["SimulatorRunOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
         /** SupplierCreate */
         SupplierCreate: {
             /** Code */
@@ -3906,6 +4258,35 @@ export interface components {
                 [key: string]: number;
             } | null;
         };
+        /** SystemHealth */
+        SystemHealth: {
+            agents: components["schemas"]["AgentHealth"];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Components */
+            components: components["schemas"]["Component"][];
+            /** Database Ms */
+            database_ms: number;
+            /** Dead Letters */
+            dead_letters: components["schemas"]["DeadLetter"][];
+            /** Event Bus */
+            event_bus: string;
+            pipeline: components["schemas"]["Pipeline"];
+            /** Queues */
+            queues: components["schemas"]["QueueStatus"][] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded" | "down" | "idle";
+            /** Timeseries Backend */
+            timeseries_backend: string;
+            /** Workers */
+            workers: components["schemas"]["WorkerStatus"][];
+        };
         /** TechnicianOut */
         TechnicianOut: {
             /** Available */
@@ -3928,6 +4309,20 @@ export interface components {
             skills: string[];
             /** User Id */
             user_id: string | null;
+        };
+        /**
+         * TechnicianUpdate
+         * @description M8 administration. Changing who a technician is (``user_id``) or their factory is not supported.
+         */
+        TechnicianUpdate: {
+            /** Available */
+            available?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Shift */
+            shift?: ("DAY" | "SWING" | "NIGHT") | null;
+            /** Skills */
+            skills?: string[] | null;
         };
         /** TelemetryOut */
         TelemetryOut: {
@@ -4300,6 +4695,22 @@ export interface components {
             items: components["schemas"]["WorkOrderOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** WorkerStatus */
+        WorkerStatus: {
+            /** Instances */
+            instances: number;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "up" | "stale" | "not_seen";
+            /** Worker */
+            worker: string;
         };
         /** FactoryOutPage */
         factorypulse__api__routers__assets___register___locals___PageOut__1: {
@@ -4849,6 +5260,7 @@ export interface operations {
         parameters: {
             query?: {
                 actor_id?: string | null;
+                /** @description Exact, or a prefix ending in * */
                 action?: string | null;
                 resource_type?: string | null;
                 resource_id?: string | null;
@@ -7406,6 +7818,154 @@ export interface operations {
             };
         };
     };
+    list_runs_api_v1_simulator_runs_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulatorRunPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_run_api_v1_simulator_runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulatorRunCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulatorRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_simulator_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulatorRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_run_api_v1_simulator_runs__run_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SimulatorRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_scenarios_api_v1_simulator_scenarios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scenario"][];
+                };
+            };
+        };
+    };
     stream_api_v1_stream_get: {
         parameters: {
             query?: {
@@ -7601,6 +8161,57 @@ export interface operations {
             };
         };
     };
+    system_health_api_v1_system_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemHealth"];
+                };
+            };
+        };
+    };
+    system_metrics_api_v1_system_metrics_summary_get: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_technicians_api_v1_technicians_get: {
         parameters: {
             query?: {
@@ -7620,6 +8231,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TechnicianOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_technician_api_v1_technicians__technician_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                technician_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TechnicianUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TechnicianOut"];
                 };
             };
             /** @description Validation Error */

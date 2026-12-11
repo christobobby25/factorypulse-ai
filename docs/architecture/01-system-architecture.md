@@ -105,7 +105,7 @@ flowchart TB
 
 | Service | Runtime | Scales on | Responsibility |
 |---|---|---|---|
-| `web` | nginx serving the Vite build (Container App) | HTTP | React SPA. Since M7: Executive Dashboard and Factory Overview (one `GET /dashboards/summary` read model), Production Lines, Predictive Maintenance, Quality, Supply Chain, Inventory and the Digital Twin view, beside the M3 pages. Charts are plain SVG (no chart library); navigation shows only what the role can read |
+| `web` | nginx serving the Vite build (Container App) | HTTP | React SPA. Since M7: Executive Dashboard and Factory Overview (one `GET /dashboards/summary` read model), Production Lines, Predictive Maintenance, Quality, Supply Chain, Inventory and the Digital Twin view, beside the M3 pages. Since M8: Administration (Users and role grants, Roles and permissions matrix, Audit log with hash-chain verification, Technicians, Telemetry Simulator control, System Monitoring). Charts are plain SVG (no chart library); navigation shows only what the role can read |
 | `api` | FastAPI + Uvicorn | HTTP concurrency | REST API, authorization, domain services, ADX queries, SSE live updates |
 | `mcp-server` | MCP Python SDK, low-level server, stateless streamable HTTP (as built, M6: `fp-mcp`, port 8001) | HTTP | Exposes the 12 read-only business tools. It calls the domain services through the agents' tool handlers (not the REST API), with the same authorization, RLS, Prompt Shields and audit |
 | `stream-processor` | Python, `azure-eventhub` async consumer | Event Hubs lag (KEDA) | Dedup, tumbling windows, feature extraction, rule/statistical detectors, machine state |
@@ -113,7 +113,9 @@ flowchart TB
 | `agent-worker` | Python, LangGraph | Queue depth (sessions) | Supervisor + specialist agents, run logging, approval proposals |
 | `action-executor` | Python, Service Bus consumer | Queue depth | Idempotent execution of approved actions |
 | `functions` | Azure Functions (Python, Flex Consumption) | Timer / Service Bus DLQ | Approval expiry sweep, scheduled ADX anomaly scan, DLQ triage and alerting. *Not built at M4; these jobs may run as Container Apps jobs instead (doc 07 §9)* |
-| `simulator` | Python CLI / Container Apps Job | Manual / scheduled | Deterministic telemetry + ERP scenario generation |
+| `simulator` | Python CLI (`fp-sim`), and since M8 the `simulator` worker (`fp-worker simulator`; a scheduled Container Apps Job in Azure) | Queued runs | Deterministic telemetry + ERP scenario generation. The worker claims runs queued from the Simulator page (`simulator_runs`), streams them in real time, reports progress every 5 s and honours stop requests |
+
+Every `fp-worker` process writes a heartbeat (`worker_heartbeats`, every 30 s) that the System Monitoring page reads, together with bus queue depth, dead letters, telemetry freshness and agent failure rate (M8).
 
 All Python services live in one repo and share the `factorypulse` package: domain models, the authorization engine, event schemas and adapters. Each service is a separate entrypoint and image target.
 
@@ -214,7 +216,7 @@ Every service that changes PostgreSQL and also publishes an event uses the **tra
 | Entra ID | Local dev OIDC issuer (signed JWTs, same claims) | Refuses to start when `ENVIRONMENT=production`. The web app switches to MSAL sign-in with `FP_AUTH_MODE=entra` (runtime `config.js`) |
 | Key Vault | `.env` (git-ignored) | Code reads settings through one `Settings` class |
 
-`docker compose up -d` runs the whole slice locally: `postgres`, `migrate`, `api`, `stream-processor`, `ts-sink`, `correlator`, `agent-worker`, `executor` and `web` (nginx serving the production build on http://localhost:8080 and proxying `/api`, SSE unbuffered), plus the Event Hubs emulator and Azurite. `make web` runs the Vite dev server with hot reload instead. `make demo` (`fp-demo incident`) raises a fresh overheating incident on the demo line in about 2 s, so the full flow can be shown without waiting for real-time telemetry.
+`docker compose up -d` runs the whole slice locally: `postgres`, `migrate`, `api`, `stream-processor`, `ts-sink`, `correlator`, `agent-worker`, `executor`, `sim-runner` (the simulator worker, M8) and `web` (nginx serving the production build on http://localhost:8080 and proxying `/api`, SSE unbuffered), plus the Event Hubs emulator and Azurite. `make web` runs the Vite dev server with hot reload instead. `make demo` (`fp-demo incident`) raises a fresh overheating incident on the demo line in about 2 s, so the full flow can be shown without waiting for real-time telemetry.
 
 ## 9. Quality attributes and how they are addressed
 

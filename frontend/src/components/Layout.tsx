@@ -6,6 +6,14 @@ import type { Approval, Page } from "../api/types";
 import { useSession } from "../auth";
 import { useLive } from "../live";
 
+const ADMIN: [string, string, string][] = [
+  ["user:read", "/admin/users", "Users"],
+  ["role_assignment:read", "/admin/roles", "Roles and permissions"],
+  ["audit_event:read", "/admin/audit", "Audit log"],
+  ["simulator:read", "/admin/simulator", "Simulator"],
+  ["system_monitoring:read", "/admin/system", "System monitoring"],
+];
+
 const LIVE_LABEL = { connecting: "Connecting…", live: "Live", reconnecting: "Reconnecting…", offline: "Offline" };
 
 export function Layout() {
@@ -49,6 +57,9 @@ export function Layout() {
             </NavLink>
           )}
           {can("maintenance_work_order:read") && <NavLink to="/work-orders">Work orders</NavLink>}
+          {can("technician:read") && <NavLink to="/technicians">Technicians</NavLink>}
+          {ADMIN.some(([p]) => can(p)) && <div className="group">Administration</div>}
+          {ADMIN.filter(([p]) => can(p)).map(([, to, text]) => <NavLink key={to} to={to}>{text}</NavLink>)}
         </nav>
         <div className="who">
           <strong>{me?.user.display_name}</strong>

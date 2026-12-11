@@ -13,6 +13,7 @@ from factorypulse.domain import maintenance as svc
 from factorypulse.domain.approvals import ApprovalOut
 from factorypulse.domain.maintenance import (
     TechnicianOut,
+    TechnicianUpdate,
     TransitionIn,
     WorkOrderCreate,
     WorkOrderDetailOut,
@@ -95,3 +96,9 @@ async def maintenance_history(ctx: CtxDep, machine_id: uuid.UUID, limit: Limit =
 @router.get("/technicians", response_model=list[TechnicianOut])
 async def list_technicians(ctx: CtxDep, factory_id: uuid.UUID | None = None, available: bool | None = None) -> Any:
     return await svc.list_technicians(ctx, factory_id, available)
+
+
+@router.patch("/technicians/{technician_id}", response_model=TechnicianOut)
+async def update_technician(ctx: CtxDep, technician_id: uuid.UUID, data: TechnicianUpdate) -> Any:
+    """Availability, shift, skills or name (M8). Audited with the before and after values."""
+    return await svc.update_technician(ctx, technician_id, data)

@@ -226,3 +226,27 @@ def test_twin_and_dashboards_are_isolated(
     summary = client.get("/api/v1/dashboards/summary", headers=b).json()
     assert not {row["key"] for row in summary["production"]["breakdown"]} & ours
     assert not {m["machine_id"] for m in summary["fleet"]["worst"]} & ours
+
+
+# ---------------------------------------------------------------- M8 administration
+
+
+def test_administration_is_isolated(client: Any, auth: Callable[..., dict[str, str]], database: dict[str, str]) -> None:
+    from tests.agent_support import owner_exec
+
+    owner_exec(database, "DELETE FROM simulator_runs")
+    try:
+        a, b = auth("org_admin", A), auth("org_admin", B)
+        run = client.post("/api/v1/simulator/runs", headers=a, json={"scenario": "healthy"}).json()
+        for method, path in (("get", f"simulator/runs/{run['id']}"), ("post", f"simulator/runs/{run['id']}/stop")):
+            r = getattr(client, method)(f"/api/v1/{path}", headers=b)
+            assert r.status_code == 404 and r.headers["content-type"] == "application/problem+json"
+        assert run["id"] not in {x["id"] for x in client.get("/api/v1/simulator/runs", headers=b).json()["items"]}
+        tech = client.get("/api/v1/technicians", headers=auth("maintenance_manager", A)).json()[0]
+        assert client.patch(f"/api/v1/technicians/{tech['id']}", headers=b, json={"available": True}).status_code == 404
+        users_a = {u["id"] for u in client.get("/api/v1/users", headers=a, params={"limit": 200}).json()["items"]}
+        events_b = client.get("/api/v1/audit-events", headers=b, params={"limit": 200}).json()["items"]
+        assert not {e["actor_id"] for e in events_b} & users_a
+        assert not {e["resource_id"] for e in events_b} & {run["id"]}
+    finally:
+        owner_exec(database, "DELETE FROM simulator_runs")

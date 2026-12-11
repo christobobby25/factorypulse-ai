@@ -97,7 +97,7 @@ variable "apps" {
 }
 
 variable "jobs" {
-  description = "Manually triggered jobs (migrations, simulator runs)."
+  description = "Jobs: manually triggered (migrations, ad-hoc simulator runs), or on a cron schedule when `schedule` is set (the simulator runner)."
   type = map(object({
     image     = string
     identity  = string
@@ -105,6 +105,7 @@ variable "jobs" {
     cpu       = optional(number, 0.5)
     memory    = optional(string, "1Gi")
     timeout_s = optional(number, 1800)
+    schedule  = optional(string) # cron expression; null = manual trigger
     env       = optional(map(string), {})
     # Names of variables whose values come from var.inline_secrets.
     inline_secret_env = optional(list(string), [])

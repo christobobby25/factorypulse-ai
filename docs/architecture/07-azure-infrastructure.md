@@ -148,6 +148,7 @@ The 5k msg/s benchmark needs a **time-boxed** staging deployment (hours, not wee
 | Functions | Flex Consumption app | Not built; timer jobs run as Container Apps jobs or inside workers | One less runtime; revisit at M9 |
 | Registry | ACR | ACR in tier C; GHCR images when `image_repository` is set (tier B always; `deploy.yml` always) | GHCR is free for public images |
 | ADX | Event Hubs data connection | Schema and stored functions in `backend/src/factorypulse/timeseries/kql/schema.kql`; the app queries only through functions with `declare query_parameters`. Verified against Kustainer in CI only (Kustainer is x86-only) | Parameterised, tenant-filtered queries |
+| Simulator runs (M8) | Manual simulator job | Tier C adds a scheduled job, `simulator-runner` (`fp-worker simulator --drain`, cron every minute, sim identity mapped to `fp_worker`): it claims runs queued from the Simulator page, streams them and exits when none is left. The containerapps module's jobs accept an optional `schedule` (schedule trigger instead of manual). Tier B is unchanged: a per-minute job would use up the Container Apps free grant, so there the existing manual `simulator` job stays the way to send telemetry | No always-on replica; the web app only queues a row, so the API needs no rights over jobs |
 | Checkov | All checks | 221 passed, 0 failed, 40 skipped. Every skip is inline or in `infra/.checkov.yaml` with its reason (e.g. Premium-only features in dev, CMK not adopted) | Explicit risk acceptance |
 
 ## 10. Tier B runbook (optional, free tier)

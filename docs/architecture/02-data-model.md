@@ -405,6 +405,14 @@ erDiagram
     timestamptz processed_at }
 ```
 
+**As built (M8)**, migration `0008_administration`:
+
+* `simulator_runs` (tenant table, forced RLS, `scope_path` of the factory or the organization): `scenario`, `seed`, `duration_s` (60–86400), `line_limit`, `status` (`QUEUED → RUNNING → COMPLETED`, or `STOPPING → STOPPED`, or `FAILED`), `requested_by`, `stop_requested_by`, progress (`machines`, `messages_sent`, `simulated_s`, `heartbeat_at`), `runner`, `error` and timestamps. A composite FK to `factories`; the partial unique index `simulator_runs_one_active` (on `organization_id` where the status is QUEUED, RUNNING or STOPPING) allows one active run per organization, and the API maps its violation to `409`. `fp_app` may `SELECT, INSERT, UPDATE`; there is no `DELETE`.
+* `simulator_claim_run(runner, stale_s)` (`SECURITY DEFINER`, granted to `fp_worker`): first marks RUNNING or STOPPING runs whose heartbeat is older than `stale_s` as FAILED (they are not restarted, so telemetry is never sent twice), then claims the oldest QUEUED run of any organization with `FOR UPDATE SKIP LOCKED`. The runner then reads the run and its fleet under that organization's RLS context.
+* `worker_heartbeats (worker, instance)`: a platform table (no organization) that every `fp-worker` process upserts every 30 s and deletes on shutdown. `fp_app` may read it for System Monitoring; only `fp_worker` writes it.
+* `bus_queue_stats()` and `bus_dead_letters(max_rows)` (`SECURITY DEFINER`, granted to `fp_app`): queue depth and dead letters of the Postgres bus, filtered to `app_current_org()`, because `bus_messages` itself has no RLS and is not granted to `fp_app`.
+* `ts_minute_brin`: a BRIN index on `ts_minute (minute)`, for the hourly readings series of `GET /system/metrics/summary`.
+
 ## 3. Key constraints
 
 | Table | Constraint | Purpose |

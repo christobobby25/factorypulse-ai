@@ -33,7 +33,7 @@ Status: **Implemented through M3** for §2.1–2.3, 2.5 and 2.7 (deviations are 
 | `GET /users` · `POST /users` · `GET/PATCH /users/{id}` | `user:*` | Invite by Entra UPN/object id |
 | `GET /roles` · `GET /permissions` | `role_assignment:read` | Matrix for the RBAC page |
 | `GET /users/{id}/role-assignments` · `POST` · `DELETE /role-assignments/{id}` | `role_assignment:*` | Anti-escalation checks |
-| `GET /audit-events` | `audit_event:read` | Filters: actor, action, resource_type, resource_id, outcome, from/to |
+| `GET /audit-events` | `audit_event:read` | Filters: actor, action (exact, or a prefix ending in `*`, e.g. `approval.*`), resource_type, resource_id, outcome, from/to. Each event carries `actor_name` when the actor is a user of the organization (M8) |
 | `GET /audit-events/verify` | `audit_event:read` | Recomputes the per-org hash chain; returns the first tampered event id |
 | `GET /dev-auth/users` · `POST /dev-auth/token` · `GET /dev-auth/.well-known/jwks.json` | none (**local/test only**) | Dev token issuer; not mounted when `FP_DEV_AUTH_ENABLED=false`, and settings refuse to enable it in staging/production |
 
@@ -90,7 +90,8 @@ As built (M5, M7): metrics are hourly rows written by the correlator's rollup ti
 | `POST /work-orders` | `maintenance_work_order:create` | Holders of `maintenance_work_order:approve` get the work order (`201`); other requesters get a PENDING approval request (`202`, `Location: /approvals/{id}`) |
 | `POST /work-orders/{id}/transition` `{to_status, assigned_technician_id?, resolution_notes?, labor_hours?}` | `maintenance_work_order:update` | `If-Match` required. `REQUESTED → APPROVED → SCHEDULED → IN_PROGRESS → COMPLETED`, or `CANCELLED`; scheduling assigns a technician from the machine's factory; completing needs resolution notes; technicians may only progress their own work orders. Audited. *(A generic `PATCH` is not offered: every change is a transition.)* |
 | `GET /machines/{id}/maintenance-history` | `maintenance_work_order:read` | |
-| `GET /technicians?factory_id&available` | `maintenance_work_order:read` | *`PATCH /technicians/{id}`: M8 (administration)* |
+| `GET /technicians?factory_id&available` | `maintenance_work_order:read` | |
+| `PATCH /technicians/{id}` `{name?, skills?, shift?, available?}` | `technician:update` | M8. 404 outside the caller's read scope; skills are normalized (upper case, sorted, at most 30); audited as `technician.update` with before and after |
 | Machine shutdown | `approval_request:create` | Always via `POST /approvals` with `action_type = MACHINE_SHUTDOWN` (no separate endpoint); executes as a `machine_shutdowns` record |
 
 ### 2.6 Supply chain and inventory
@@ -128,14 +129,17 @@ As built (M5, M7): metrics are hourly rows written by the correlator's rollup ti
 
 The Production Lines, Predictive Maintenance, Quality, Supply Chain and Inventory pages read the domain endpoints above directly; there is no page-specific API.
 
-### 2.8 Simulator and system
+### 2.8 Simulator and system (as built, M8)
 
 | Method & path | Perm | Notes |
 |---|---|---|
-| `GET /simulator/scenarios` | `simulator:read` | |
-| `GET /simulator/runs` · `POST /simulator/runs` `{profile, scenario, seed, rate, duration}` · `POST /simulator/runs/{id}/stop` | `simulator:execute` | Starts a Container Apps Job execution (cloud) or local process |
-| `GET /system/health` | public (liveness), `system_monitoring:read` (details) | DB, ADX, Event Hubs lag, Service Bus depth / DLQ counts, agent failure rate |
-| `GET /system/metrics/summary` | `system_monitoring:read` | Tenant-scoped KPIs for the System Monitoring page |
+| `GET /simulator/scenarios` | `simulator:read` | The 7 scenarios with a description and suggested duration |
+| `GET /simulator/runs?status&cursor&limit` · `GET /simulator/runs/{id}` | `simulator:read` | Newest first; scope-filtered (a factory-scoped run is visible only within that factory) |
+| `POST /simulator/runs` `{scenario, factory_id?, seed=42, duration_s (60–86400, default 900), line_limit?}` | `simulator:execute` on the factory (or the organization when `factory_id` is null) | `201` with a QUEUED run. One active run per organization: a second start is `409`. Real time only (no speed factor), because the detectors and windows run on wall-clock time. The run is picked up by the `simulator` worker (locally the `sim-runner` service; in Azure a scheduled Container Apps Job, doc 07). Audited as `simulator.start` |
+| `POST /simulator/runs/{id}/stop` | `simulator:execute` | A QUEUED run becomes STOPPED at once; a RUNNING one becomes STOPPING, and the runner stops it within one progress interval (5 s). `409` if the run already finished. Audited as `simulator.stop` |
+| `GET /healthz` · `GET /readyz` | none | Liveness and readiness probes (root path, not under `/api/v1`) |
+| `GET /system/health` | `system_monitoring:read` (organization scope) | Overall status and components (database, workers, queues, telemetry, agents: ok/degraded/down/idle); database round trip; worker heartbeats (up, stale after 90 s, or not seen); bus queue depth and dead letters for the caller's organization (Postgres bus; `null` on Service Bus, where Azure Monitor has them); telemetry freshness (machines reporting in the last 5 min); agent runs and failure rate over 24 h. Shared services appear by name only |
+| `GET /system/metrics/summary?hours` | `system_monitoring:read` | `hours` 1–168, default 24. Tenant totals (readings, anomalies, incidents, agent runs, tokens and cost, approvals, actions, audit events, denied requests) and an hourly series |
 
 ### 2.9 MCP server (as built, M6)
 

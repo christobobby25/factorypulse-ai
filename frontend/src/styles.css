@@ -238,3 +238,24 @@ textarea { min-height: 70px; resize: vertical; }
 .twin-layout { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 1rem; align-items: start; }
 @media (max-width: 1100px) { .twin-layout { grid-template-columns: 1fr; } }
 .twin-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; }
+
+/* ---------- M8: administration ---------- */
+.small { font-size: 0.8rem; }
+.state.ok { color: #166534; background: #dcfce7; border-radius: 8px; margin-bottom: 0.75rem; }
+.critical-text { color: var(--critical); }
+.checkbox { flex-direction: row; align-items: center; gap: 0.4rem; font-weight: 500; }
+.inline-form { display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap; }
+.inline-form input { min-width: 10rem; }
+.btn.link { border: 0; background: none; color: var(--accent); padding: 0 0.4rem; }
+tr.selected td, th.selected, td.selected { background: #ecfdf5; }
+.detail-row td { background: var(--surface-2); }
+.matrix th { font-size: 0.72rem; white-space: nowrap; }
+.matrix td.cell { text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; letter-spacing: 0.05em; }
+.progress { height: 10px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--accent); transition: width 0.6s ease; }
+.banner { padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border); background: #fff; margin-bottom: 0.75rem; border-left-width: 5px; }
+.banner.status-ok { border-left-color: #22c55e; }
+.banner.status-degraded { border-left-color: #f59e0b; background: #fffbeb; }
+.banner.status-down { border-left-color: var(--critical); background: var(--critical-bg); }
+.banner.status-idle { border-left-color: #94a3b8; }
+.kv dd { overflow-wrap: anywhere; }

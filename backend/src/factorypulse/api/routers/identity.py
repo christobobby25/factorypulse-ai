@@ -208,7 +208,7 @@ async def list_permissions(ctx: CtxDep) -> Any:
 async def list_audit_events(
     ctx: CtxDep,
     actor_id: uuid.UUID | None = None,
-    action: Annotated[str | None, Query(max_length=100)] = None,
+    action: Annotated[str | None, Query(max_length=100, description="Exact, or a prefix ending in *")] = None,
     resource_type: Annotated[str | None, Query(max_length=64)] = None,
     resource_id: uuid.UUID | None = None,
     outcome: Annotated[str | None, Query(pattern=r"^(SUCCESS|DENIED|ERROR)$")] = None,
@@ -229,7 +229,8 @@ async def list_audit_events(
         cursor=cursor,
         limit=limit,
     )
-    return {"items": [AuditEventOut.of(e) for e in page.items], "next_cursor": page.next_cursor}
+    names = await svc.actor_names(ctx, page.items)
+    return {"items": [AuditEventOut.of(e, names) for e in page.items], "next_cursor": page.next_cursor}
 
 
 @router.get("/audit-events/verify", response_model=ChainVerification, tags=["audit"])

@@ -93,6 +93,16 @@ class TechnicianOut(BaseModel):
     available: bool
 
 
+class TechnicianUpdate(BaseModel):
+    """M8 administration. Changing who a technician is (``user_id``) or their factory is not supported."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    skills: list[str] | None = Field(default=None, max_length=30)
+    shift: Literal["DAY", "SWING", "NIGHT"] | None = None
+    available: bool | None = None
+
+
 class WorkOrderCreate(WorkOrderPayload):
     incident_id: uuid.UUID | None = None
     justification: str | None = Field(default=None, max_length=4000)
@@ -269,6 +279,23 @@ async def list_technicians(ctx: Ctx, factory_id: uuid.UUID | None, available: bo
     if available is not None:
         stmt = stmt.where(Technician.available == available)
     return list((await ctx.session.execute(stmt.order_by(Technician.name).limit(200))).scalars())
+
+
+async def update_technician(ctx: Ctx, technician_id: uuid.UUID, data: TechnicianUpdate) -> Technician:
+    tech = await ctx.session.get(Technician, technician_id)
+    if tech is None or not ctx.principal.can_see("technician:read", tech.scope_path):
+        raise NotFoundError("Technician not found")
+    await require(ctx, "technician:update", tech.scope_path, "technician", tech.id)
+    changes = data.model_dump(exclude_unset=True)
+    if "skills" in changes and changes["skills"] is not None:
+        changes["skills"] = sorted({s.strip().upper() for s in changes["skills"] if s.strip()})
+    before = {k: getattr(tech, k) for k in changes}
+    for key, value in changes.items():
+        if value is not None:
+            setattr(tech, key, value)
+    await ctx.session.flush()
+    await audit.record(ctx, "technician.update", "technician", tech.id, details={"before": before, "after": changes})
+    return tech
 
 
 # ------------------------------------------------------------------ write

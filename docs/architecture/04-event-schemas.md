@@ -135,7 +135,7 @@ M5 adds the business side:
 |---|---|---|
 | `business-events` | topic (sub `business-rules`) | api and executor (outbox, in the same transaction as the change): `business.signal.v1` when an inspection is recorded, a supplier's status changes, stock moves or a purchase order is created/changes → correlator's business rules. Key = `factory:<id>` (or `supplier:<id>`), so one factory's signals are evaluated in order |
 
-`com.factorypulse.business.signal.v1` (`BusinessSignal`): `kind` (`QUALITY_INSPECTION`, `SUPPLIER_STATUS`, `INVENTORY`, `PURCHASE_ORDER`), `entity_id`, `factory_id?`, `line_id?`, `occurred_at`. It carries no business data: the rules re-read the current state under the tenant's RLS context. The TTL is 1 d rather than the 7 d sketched above, and there is no `notifications` subscription yet (M8).
+`com.factorypulse.business.signal.v1` (`BusinessSignal`): `kind` (`QUALITY_INSPECTION`, `SUPPLIER_STATUS`, `INVENTORY`, `PURCHASE_ORDER`), `entity_id`, `factory_id?`, `line_id?`, `occurred_at`. It carries no business data: the rules re-read the current state under the tenant's RLS context. The TTL is 1 d rather than the 7 d sketched above, and there is no `notifications` subscription yet (notifications moved to M9 with the alerting work).
 
 The web app's live updates do not use the bus: `GET /api/v1/stream` (SSE) polls the scoped tables (doc 05 §1), so every row a user sees has passed RLS and scope checks. A Service Bus adapter behind the same interface is deferred to M4, with the Terraform.
 

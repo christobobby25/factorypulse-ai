@@ -88,6 +88,17 @@ services:
       migrate: { condition: service_completed_successfully }
       eventhubs: { condition: service_started }
 
+  sim-runner:
+    # Runs simulator runs requested in the web app (M8): claims queued runs and streams telemetry in real time.
+    build: { context: ./backend }
+    command: ["fp-worker", "simulator"]
+    environment: *backend-env
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      eventhubs: { condition: service_started }
+
   ts-sink:
     build: { context: ./backend }
     command: ["fp-worker", "ts-sink"]

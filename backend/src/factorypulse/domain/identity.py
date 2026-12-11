@@ -119,11 +119,13 @@ class AuditEventOut(BaseModel):
     details: dict[str, Any]
     request_id: str | None
     hash: str
+    actor_name: str | None = None  # M8: the user's display name, for people (agents and the system have none)
 
     @classmethod
-    def of(cls, e: AuditEvent) -> AuditEventOut:
-        data = {k: getattr(e, k) for k in cls.model_fields if k != "hash"}
-        return cls(**data, hash=e.hash.hex())
+    def of(cls, e: AuditEvent, names: dict[uuid.UUID, str] | None = None) -> AuditEventOut:
+        data = {k: getattr(e, k) for k in cls.model_fields if k not in ("hash", "actor_name")}
+        name = (names or {}).get(e.actor_id) if e.actor_id else None
+        return cls(**data, hash=e.hash.hex(), actor_name=name)
 
 
 # ------------------------------------------------------------------ organizations
@@ -419,6 +421,9 @@ async def list_audit_events(
     await require(ctx, "audit_event:read", org_path(ctx.org_id), "audit_event", None)
     limit = max(1, min(limit, 200))
     stmt = select(AuditEvent)
+    if action and action.endswith("*"):  # prefix filter, e.g. ``approval.*``
+        stmt = stmt.where(AuditEvent.action.like(like_pattern(action[:-1]).removeprefix("%")))
+        action = None
     for column, value in (
         (AuditEvent.actor_id, actor_id),
         (AuditEvent.action, action),
@@ -439,6 +444,14 @@ async def list_audit_events(
         rows = rows[:limit]
         return Page(rows, encode_cursor(uuid.UUID(int=rows[-1].id)))
     return Page(rows, None)
+
+
+async def actor_names(ctx: Ctx, events: list[AuditEvent]) -> dict[uuid.UUID, str]:
+    ids = {e.actor_id for e in events if e.actor_id is not None}
+    if not ids:
+        return {}
+    rows = await ctx.session.execute(select(User.id, User.display_name).where(User.id.in_(ids)))
+    return {r.id: r.display_name for r in rows}
 
 
 async def verify_audit_chain(ctx: Ctx) -> int | None:

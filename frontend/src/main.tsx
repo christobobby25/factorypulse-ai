@@ -7,6 +7,7 @@ import { SessionProvider, useSession } from "./auth";
 import { Layout } from "./components/Layout";
 import { Loading } from "./components/ui";
 import { LiveProvider } from "./live";
+import { AuditPage, RolesPage, SimulatorPage, SystemPage, TechniciansPage } from "./pages/Admin";
 import { AgentRunList, AgentRunView } from "./pages/AgentRuns";
 import { ApprovalList, ApprovalView } from "./pages/Approvals";
 import { IncidentList, IncidentView } from "./pages/Incidents";
@@ -18,6 +19,7 @@ import { LineList, LineView } from "./pages/Production";
 import { QualityPage } from "./pages/Quality";
 import { InventoryPage, SupplyPage } from "./pages/Supply";
 import { TwinPage } from "./pages/Twin";
+import { UserList, UserView } from "./pages/Users";
 import { WorkOrderList, WorkOrderView } from "./pages/WorkOrders";
 import "./styles.css";
 
@@ -68,6 +70,13 @@ function App() {
         <Route path="approvals/:id" element={<ApprovalView />} />
         <Route path="work-orders" element={<WorkOrderList />} />
         <Route path="work-orders/:id" element={<WorkOrderView />} />
+        <Route path="technicians" element={<TechniciansPage />} />
+        <Route path="admin/users" element={<UserList />} />
+        <Route path="admin/users/:id" element={<UserView />} />
+        <Route path="admin/roles" element={<RolesPage />} />
+        <Route path="admin/audit" element={<AuditPage />} />
+        <Route path="admin/simulator" element={<SimulatorPage />} />
+        <Route path="admin/system" element={<SystemPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

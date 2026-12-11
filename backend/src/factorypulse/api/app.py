@@ -22,6 +22,7 @@ from factorypulse.api.routers import (
     operations,
     production,
     quality,
+    simulator,
     stream,
     supply,
     system,
@@ -122,6 +123,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(supply.router, prefix=API_PREFIX)
     app.include_router(twin.router, prefix=API_PREFIX)
     app.include_router(dashboards.router, prefix=API_PREFIX)
+    app.include_router(simulator.router, prefix=API_PREFIX)
+    app.include_router(system.api_router, prefix=API_PREFIX)
     app.include_router(integrations.router, prefix=API_PREFIX)
     app.include_router(stream.router, prefix=API_PREFIX)
     if dev_issuer is not None:

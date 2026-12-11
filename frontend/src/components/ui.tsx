@@ -38,6 +38,16 @@ const TONES: Record<string, string> = {
   SCHEDULED: "info",
   IN_PROGRESS: "warn",
   COMPLETED: "ok",
+  // M8: users, simulator runs, workers, audit outcomes
+  ACTIVE: "ok",
+  DISABLED: "neutral",
+  STOPPING: "warn",
+  UP: "ok",
+  STALE: "warn",
+  NOT_SEEN: "critical",
+  SUCCESS: "ok",
+  DENIED: "critical",
+  ERROR: "danger",
   // authz
   ALLOW: "ok",
   DENY: "critical",

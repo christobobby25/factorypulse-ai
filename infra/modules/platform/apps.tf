@@ -158,7 +158,7 @@ locals {
         # Workload identities mapped to database roles after the migration.
         FP_DB_PRINCIPALS = jsonencode({
           fp_app    = [local.ids.api.name, local.ids.mcp.name]
-          fp_worker = [for k in ["stream", "correlator", "agent", "executor"] : local.ids[k].name]
+          fp_worker = [for k in ["stream", "correlator", "agent", "executor", "sim"] : local.ids[k].name]
         })
       })
     }
@@ -169,6 +169,20 @@ locals {
       timeout_s = 4200
       env = merge(local.backend_env, {
         FP_DATABASE_URL = local.db_url.sim
+      })
+    }
+    # Runs requested in the web app (M8, doc 05 §2.8): every minute, claim queued runs, stream them in real time,
+    # exit when none is left. No replica runs between requests. One run per organization at a time (database).
+    simulator-runner = {
+      image     = "${local.repo}fp-api"
+      identity  = "sim"
+      command   = ["fp-worker", "simulator", "--drain"]
+      schedule  = "* * * * *"
+      timeout_s = 86400 + 600 # the longest run (24 h) plus margin
+      env = merge(local.backend_env, {
+        FP_DATABASE_URL        = local.db_url.sim
+        FP_WORKER_DATABASE_URL = local.db_url.sim
+        FP_SERVICE_NAME        = "factorypulse-simulator"
       })
     }
   }

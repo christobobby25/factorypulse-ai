@@ -168,9 +168,21 @@ resource "azurerm_container_app_job" "this" {
   workload_profile_name        = length(var.workload_profiles) == 0 ? null : "Consumption"
   tags                         = var.tags
 
-  manual_trigger_config {
-    parallelism              = 1
-    replica_completion_count = 1
+  dynamic "manual_trigger_config" {
+    for_each = each.value.schedule == null ? [1] : []
+    content {
+      parallelism              = 1
+      replica_completion_count = 1
+    }
+  }
+
+  dynamic "schedule_trigger_config" {
+    for_each = each.value.schedule == null ? [] : [1]
+    content {
+      cron_expression          = each.value.schedule
+      parallelism              = 1
+      replica_completion_count = 1
+    }
   }
 
   identity {

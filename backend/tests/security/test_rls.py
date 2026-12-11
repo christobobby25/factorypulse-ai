@@ -50,6 +50,8 @@ TENANT_TABLES = [
     "defects",
     "integration_events",
     "knowledge_documents",
+    # M8 administration
+    "simulator_runs",
 ]
 # Tables with organization_id that intentionally have no tenant RLS, with the reason.
 RLS_EXEMPT = {

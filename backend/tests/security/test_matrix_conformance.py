@@ -178,3 +178,48 @@ def test_denials_are_audited(
         params={"outcome": "DENIED", "actor_id": user_of("executive")["user_id"]},
     ).json()["items"]
     assert any(e["action"] == "asset:create" for e in events)
+
+
+# ---------------------------------------------------------------- M8 administration
+
+
+def _holds(role: str, permission: str) -> bool:
+    return permission in get_catalog().roles[role].permissions
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("role", TENANT_ROLES)
+def test_system_monitoring_access(client: Any, auth: Callable[..., dict[str, str]], role: str) -> None:
+    expected = 200 if _holds(role, "system_monitoring:read") else 403
+    assert client.get("/api/v1/system/health", headers=auth(role)).status_code == expected
+    assert client.get("/api/v1/system/metrics/summary", headers=auth(role)).status_code == expected
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("role", TENANT_ROLES)
+def test_simulator_access(
+    client: Any, auth: Callable[..., dict[str, str]], database: dict[str, str], role: str
+) -> None:
+    from tests.agent_support import owner_exec
+
+    owner_exec(database, "DELETE FROM simulator_runs")
+    try:
+        r = client.get("/api/v1/simulator/scenarios", headers=auth(role))
+        assert r.status_code == (200 if _holds(role, "simulator:read") else 403)
+        r = client.post("/api/v1/simulator/runs", headers=auth(role), json={"scenario": "healthy", "duration_s": 60})
+        assert r.status_code == (201 if _holds(role, "simulator:execute") else 403), r.text
+    finally:
+        owner_exec(database, "DELETE FROM simulator_runs")
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("role", TENANT_ROLES)
+def test_technician_update_access(client: Any, auth: Callable[..., dict[str, str]], role: str) -> None:
+    tech = client.get("/api/v1/technicians", headers=auth("maintenance_manager")).json()[0]
+    r = client.patch(f"/api/v1/technicians/{tech['id']}", headers=auth(role), json={"available": tech["available"]})
+    if _holds(role, "technician:update"):
+        assert r.status_code == 200, r.text
+    elif _holds(role, "technician:read") and role != "maintenance_technician":
+        assert r.status_code == 403, r.text
+    else:  # cannot read it, or it lies outside a line-scoped user's scope: indistinguishable from absent
+        assert r.status_code in (403, 404), r.text

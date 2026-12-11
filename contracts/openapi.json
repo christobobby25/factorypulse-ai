@@ -95,6 +95,53 @@
         "title": "AgentDefinitionOut",
         "type": "object"
       },
+      "AgentHealth": {
+        "properties": {
+          "failed_24h": {
+            "title": "Failed 24H",
+            "type": "integer"
+          },
+          "failure_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Rate"
+          },
+          "oldest_queued_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Queued S"
+          },
+          "queued": {
+            "title": "Queued",
+            "type": "integer"
+          },
+          "runs_24h": {
+            "title": "Runs 24H",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs_24h",
+          "failed_24h",
+          "failure_rate",
+          "queued",
+          "oldest_queued_s"
+        ],
+        "title": "AgentHealth",
+        "type": "object"
+      },
       "AgentRunCreate": {
         "additionalProperties": false,
         "properties": {
@@ -1699,6 +1746,17 @@
             ],
             "title": "Actor Id"
           },
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
           "actor_type": {
             "title": "Actor Type",
             "type": "string"
@@ -1964,6 +2022,35 @@
         "title": "ChildRunOut",
         "type": "object"
       },
+      "Component": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "idle"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "detail"
+        ],
+        "title": "Component",
+        "type": "object"
+      },
       "Criticality": {
         "enum": [
           "A",
@@ -2092,6 +2179,52 @@
           "agents"
         ],
         "title": "DashboardSummary",
+        "type": "object"
+      },
+      "DeadLetter": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "queue": {
+            "title": "Queue",
+            "type": "string"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "seq",
+          "queue",
+          "type",
+          "attempts",
+          "last_error",
+          "created_at"
+        ],
+        "title": "DeadLetter",
         "type": "object"
       },
       "DecisionIn": {
@@ -2880,6 +3013,45 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HourPoint": {
+        "properties": {
+          "agent_runs": {
+            "title": "Agent Runs",
+            "type": "integer"
+          },
+          "anomalies": {
+            "title": "Anomalies",
+            "type": "integer"
+          },
+          "approvals_decided": {
+            "title": "Approvals Decided",
+            "type": "integer"
+          },
+          "hour": {
+            "format": "date-time",
+            "title": "Hour",
+            "type": "string"
+          },
+          "incidents": {
+            "title": "Incidents",
+            "type": "integer"
+          },
+          "readings": {
+            "title": "Readings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hour",
+          "readings",
+          "anomalies",
+          "incidents",
+          "agent_runs",
+          "approvals_decided"
+        ],
+        "title": "HourPoint",
         "type": "object"
       },
       "IncidentDetailOut": {
@@ -4838,6 +5010,104 @@
         "title": "MetricSummaryOut",
         "type": "object"
       },
+      "MetricsSummary": {
+        "properties": {
+          "actions_executed": {
+            "title": "Actions Executed",
+            "type": "integer"
+          },
+          "agent_cost_usd": {
+            "title": "Agent Cost Usd",
+            "type": "number"
+          },
+          "agent_failures": {
+            "title": "Agent Failures",
+            "type": "integer"
+          },
+          "agent_runs": {
+            "title": "Agent Runs",
+            "type": "integer"
+          },
+          "agent_tokens": {
+            "title": "Agent Tokens",
+            "type": "integer"
+          },
+          "anomalies": {
+            "title": "Anomalies",
+            "type": "integer"
+          },
+          "approvals_decided": {
+            "title": "Approvals Decided",
+            "type": "integer"
+          },
+          "approvals_requested": {
+            "title": "Approvals Requested",
+            "type": "integer"
+          },
+          "audit_events": {
+            "title": "Audit Events",
+            "type": "integer"
+          },
+          "denied_requests": {
+            "title": "Denied Requests",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "hourly": {
+            "items": {
+              "$ref": "#/components/schemas/HourPoint"
+            },
+            "title": "Hourly",
+            "type": "array"
+          },
+          "incidents_opened": {
+            "title": "Incidents Opened",
+            "type": "integer"
+          },
+          "incidents_resolved": {
+            "title": "Incidents Resolved",
+            "type": "integer"
+          },
+          "readings": {
+            "title": "Readings",
+            "type": "integer"
+          },
+          "simulator_runs": {
+            "title": "Simulator Runs",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "readings",
+          "anomalies",
+          "incidents_opened",
+          "incidents_resolved",
+          "agent_runs",
+          "agent_failures",
+          "agent_tokens",
+          "agent_cost_usd",
+          "approvals_requested",
+          "approvals_decided",
+          "actions_executed",
+          "audit_events",
+          "denied_requests",
+          "simulator_runs",
+          "hourly"
+        ],
+        "title": "MetricsSummary",
+        "type": "object"
+      },
       "MovementOut": {
         "properties": {
           "approval_request_id": {
@@ -5164,6 +5434,49 @@
           "action"
         ],
         "title": "PermissionOut",
+        "type": "object"
+      },
+      "Pipeline": {
+        "properties": {
+          "freshness_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freshness S"
+          },
+          "last_observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Observed At"
+          },
+          "machines": {
+            "title": "Machines",
+            "type": "integer"
+          },
+          "reporting": {
+            "title": "Reporting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "machines",
+          "reporting",
+          "last_observed_at",
+          "freshness_s"
+        ],
+        "title": "Pipeline",
         "type": "object"
       },
       "ProductionOrderCreate": {
@@ -5896,6 +6209,46 @@
         "title": "QualitySection",
         "type": "object"
       },
+      "QueueStatus": {
+        "properties": {
+          "dead": {
+            "title": "Dead",
+            "type": "integer"
+          },
+          "done_last_hour": {
+            "title": "Done Last Hour",
+            "type": "integer"
+          },
+          "oldest_pending_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Pending S"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "queue": {
+            "title": "Queue",
+            "type": "string"
+          }
+        },
+        "required": [
+          "queue",
+          "pending",
+          "dead",
+          "oldest_pending_s",
+          "done_last_hour"
+        ],
+        "title": "QueueStatus",
+        "type": "object"
+      },
       "RoleAssignmentCreate": {
         "additionalProperties": false,
         "properties": {
@@ -6094,6 +6447,34 @@
           }
         },
         "title": "RunContextIn",
+        "type": "object"
+      },
+      "Scenario": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "suggested_duration_s": {
+            "title": "Suggested Duration S",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "description",
+          "suggested_duration_s"
+        ],
+        "title": "Scenario",
         "type": "object"
       },
       "ScheduleChangeIn": {
@@ -6472,6 +6853,285 @@
         ],
         "title": "Severity",
         "type": "string"
+      },
+      "SimulatorRunCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_s": {
+            "default": 900,
+            "maximum": 86400.0,
+            "minimum": 60.0,
+            "title": "Duration S",
+            "type": "integer"
+          },
+          "factory_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factory Id"
+          },
+          "line_limit": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Limit"
+          },
+          "scenario": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Scenario",
+            "type": "string"
+          },
+          "seed": {
+            "default": 42,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "scenario"
+        ],
+        "title": "SimulatorRunCreate",
+        "type": "object"
+      },
+      "SimulatorRunOut": {
+        "properties": {
+          "duration_s": {
+            "title": "Duration S",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "factory_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factory Code"
+          },
+          "factory_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factory Id"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "heartbeat_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heartbeat At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "line_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Limit"
+          },
+          "machines": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machines"
+          },
+          "messages_sent": {
+            "title": "Messages Sent",
+            "type": "integer"
+          },
+          "queued_at": {
+            "format": "date-time",
+            "title": "Queued At",
+            "type": "string"
+          },
+          "requested_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By"
+          },
+          "requested_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By Name"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "seed": {
+            "title": "Seed",
+            "type": "integer"
+          },
+          "simulated_s": {
+            "title": "Simulated S",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "STOPPING",
+              "COMPLETED",
+              "STOPPED",
+              "FAILED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stop_requested_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Requested By"
+          }
+        },
+        "required": [
+          "id",
+          "scenario",
+          "factory_id",
+          "factory_code",
+          "seed",
+          "duration_s",
+          "line_limit",
+          "status",
+          "requested_by",
+          "requested_by_name",
+          "stop_requested_by",
+          "machines",
+          "messages_sent",
+          "simulated_s",
+          "error",
+          "queued_at",
+          "started_at",
+          "heartbeat_at",
+          "finished_at"
+        ],
+        "title": "SimulatorRunOut",
+        "type": "object"
+      },
+      "SimulatorRunPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SimulatorRunOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "SimulatorRunPage",
+        "type": "object"
       },
       "SupplierCreate": {
         "additionalProperties": false,
@@ -6853,6 +7513,93 @@
         "title": "SupplySection",
         "type": "object"
       },
+      "SystemHealth": {
+        "properties": {
+          "agents": {
+            "$ref": "#/components/schemas/AgentHealth"
+          },
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/Component"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "database_ms": {
+            "title": "Database Ms",
+            "type": "number"
+          },
+          "dead_letters": {
+            "items": {
+              "$ref": "#/components/schemas/DeadLetter"
+            },
+            "title": "Dead Letters",
+            "type": "array"
+          },
+          "event_bus": {
+            "title": "Event Bus",
+            "type": "string"
+          },
+          "pipeline": {
+            "$ref": "#/components/schemas/Pipeline"
+          },
+          "queues": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/QueueStatus"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queues"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "down",
+              "idle"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "timeseries_backend": {
+            "title": "Timeseries Backend",
+            "type": "string"
+          },
+          "workers": {
+            "items": {
+              "$ref": "#/components/schemas/WorkerStatus"
+            },
+            "title": "Workers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "checked_at",
+          "components",
+          "database_ms",
+          "event_bus",
+          "timeseries_backend",
+          "workers",
+          "queues",
+          "dead_letters",
+          "pipeline",
+          "agents"
+        ],
+        "title": "SystemHealth",
+        "type": "object"
+      },
       "TechnicianOut": {
         "properties": {
           "available": {
@@ -6907,6 +7654,69 @@
           "available"
         ],
         "title": "TechnicianOut",
+        "type": "object"
+      },
+      "TechnicianUpdate": {
+        "additionalProperties": false,
+        "description": "M8 administration. Changing who a technician is (``user_id``) or their factory is not supported.",
+        "properties": {
+          "available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "enum": [
+                  "DAY",
+                  "SWING",
+                  "NIGHT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift"
+          },
+          "skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 30,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills"
+          }
+        },
+        "title": "TechnicianUpdate",
         "type": "object"
       },
       "TelemetryOut": {
@@ -7900,6 +8710,60 @@
           "next_cursor"
         ],
         "title": "WorkOrderPage",
+        "type": "object"
+      },
+      "WorkerStatus": {
+        "properties": {
+          "instances": {
+            "title": "Instances",
+            "type": "integer"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "enum": [
+              "up",
+              "stale",
+              "not_seen"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "worker": {
+            "title": "Worker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "worker",
+          "status",
+          "instances",
+          "last_seen_at",
+          "started_at"
+        ],
+        "title": "WorkerStatus",
         "type": "object"
       },
       "factorypulse__api__routers__assets___register___locals___PageOut__1": {
@@ -9262,6 +10126,7 @@
             }
           },
           {
+            "description": "Exact, or a prefix ending in *",
             "in": "query",
             "name": "action",
             "required": false,
@@ -9275,6 +10140,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Exact, or a prefix ending in *",
               "title": "Action"
             }
           },
@@ -15491,6 +16357,261 @@
         ]
       }
     },
+    "/api/v1/simulator/runs": {
+      "get": {
+        "operationId": "list_runs_api_v1_simulator_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(QUEUED|RUNNING|STOPPING|COMPLETED|STOPPED|FAILED)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatorRunPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Runs",
+        "tags": [
+          "simulator"
+        ]
+      },
+      "post": {
+        "description": "Queue a real-time run. 409 while another run of the organization is queued or running.",
+        "operationId": "start_run_api_v1_simulator_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulatorRunCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatorRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Run",
+        "tags": [
+          "simulator"
+        ]
+      }
+    },
+    "/api/v1/simulator/runs/{run_id}": {
+      "get": {
+        "operationId": "get_run_api_v1_simulator_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatorRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Run",
+        "tags": [
+          "simulator"
+        ]
+      }
+    },
+    "/api/v1/simulator/runs/{run_id}/stop": {
+      "post": {
+        "description": "A queued run ends at once (STOPPED); a running one moves to STOPPING and its runner stops within seconds.",
+        "operationId": "stop_run_api_v1_simulator_runs__run_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulatorRunOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop Run",
+        "tags": [
+          "simulator"
+        ]
+      }
+    },
+    "/api/v1/simulator/scenarios": {
+      "get": {
+        "operationId": "list_scenarios_api_v1_simulator_scenarios_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Scenario"
+                  },
+                  "title": "Response List Scenarios Api V1 Simulator Scenarios Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Scenarios",
+        "tags": [
+          "simulator"
+        ]
+      }
+    },
     "/api/v1/stream": {
       "get": {
         "operationId": "stream_api_v1_stream_get",
@@ -15850,6 +16971,84 @@
         ]
       }
     },
+    "/api/v1/system/health": {
+      "get": {
+        "description": "Workers, queues, dead letters, telemetry freshness and agent health, as this tenant may see them.",
+        "operationId": "system_health_api_v1_system_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemHealth"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "System Health",
+        "tags": [
+          "system"
+        ]
+      }
+    },
+    "/api/v1/system/metrics/summary": {
+      "get": {
+        "description": "Tenant activity over the last ``hours``: totals and an hourly series.",
+        "operationId": "system_metrics_api_v1_system_metrics_summary_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 24,
+              "maximum": 168,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "System Metrics",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/v1/technicians": {
       "get": {
         "operationId": "list_technicians_api_v1_technicians_get",
@@ -15920,6 +17119,65 @@
           }
         ],
         "summary": "List Technicians",
+        "tags": [
+          "maintenance"
+        ]
+      }
+    },
+    "/api/v1/technicians/{technician_id}": {
+      "patch": {
+        "description": "Availability, shift, skills or name (M8). Audited with the before and after values.",
+        "operationId": "update_technician_api_v1_technicians__technician_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "technician_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Technician Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TechnicianUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TechnicianOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Technician",
         "tags": [
           "maintenance"
         ]
