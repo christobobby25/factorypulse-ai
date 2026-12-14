@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -58,7 +59,24 @@ class ValidationProblem(ProblemError):
     status, slug, title = 422, "validation-error", "Request validation failed"
 
 
-def _problem(request: Request, status: int, slug: str, title: str, detail: str | None, **extra: Any) -> JSONResponse:
+class RateLimitedError(ProblemError):
+    status, slug, title = 429, "rate-limited", "Too many requests"
+
+    def __init__(self, detail: str | None = None, *, retry_after: float = 1.0) -> None:
+        super().__init__(detail)
+        self.retry_after = retry_after
+
+
+def _problem(
+    request: Request,
+    status: int,
+    slug: str,
+    title: str,
+    detail: str | None,
+    *,
+    retry_after: float | None = None,
+    **extra: Any,
+) -> JSONResponse:
     body: dict[str, Any] = {
         "type": PROBLEM_BASE + slug,
         "title": title,
@@ -69,14 +87,21 @@ def _problem(request: Request, status: int, slug: str, title: str, detail: str |
     if detail:
         body["detail"] = detail
     body.update({k: v for k, v in extra.items() if v is not None})
-    headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
-    return JSONResponse(body, status_code=status, media_type="application/problem+json", headers=headers)
+    headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
+    if retry_after is not None:
+        headers["Retry-After"] = str(max(1, math.ceil(retry_after)))
+    return JSONResponse(body, status_code=status, media_type="application/problem+json", headers=headers or None)
+
+
+def problem_response(request: Request, exc: ProblemError) -> JSONResponse:
+    retry = exc.retry_after if isinstance(exc, RateLimitedError) else None
+    return _problem(request, exc.status, exc.slug, exc.title, exc.detail, errors=exc.errors, retry_after=retry)
 
 
 def install_problem_handlers(app: FastAPI) -> None:
     @app.exception_handler(ProblemError)
     async def _handle_problem(request: Request, exc: ProblemError) -> JSONResponse:
-        return _problem(request, exc.status, exc.slug, exc.title, exc.detail, errors=exc.errors)
+        return problem_response(request, exc)
 
     @app.exception_handler(RequestValidationError)
     async def _handle_validation(request: Request, exc: RequestValidationError) -> JSONResponse:

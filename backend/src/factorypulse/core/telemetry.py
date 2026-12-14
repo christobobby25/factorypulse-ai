@@ -56,6 +56,15 @@ agent_runs = meter.create_counter("fp.agent.runs", description="Finished agent r
 agent_run_duration_ms = meter.create_histogram("fp.agent.run.duration_ms", unit="ms", description="Agent run time.")
 bus_processed = meter.create_counter("fp.bus.messages", description="Bus messages settled, by queue and outcome.")
 actions_executed = meter.create_counter("fp.actions.executed", description="Approved actions executed, by outcome.")
+# M9
+rate_limited = meter.create_counter("fp.api.rate_limited", description="Requests refused with 429, by limiter.")
+authz_denied = meter.create_counter("fp.api.authz_denied", description="Requests refused with 403, by permission.")
+notifications_sent = meter.create_counter("fp.notifications", description="In-app notifications written, by kind.")
+approval_decision_s = meter.create_histogram(
+    "fp.approval.time_to_decision_s", unit="s", description="Request to final decision, by action type."
+)
+dead_letters_resolved = meter.create_counter("fp.bus.dead_letters.resolved", description="Replayed or discarded.")
+break_glass = meter.create_counter("fp.security.break_glass", description="Break-glass sessions, by event.")
 
 
 def configure_telemetry(

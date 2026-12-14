@@ -15,12 +15,19 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from factorypulse.agents.definitions import resolve
 from factorypulse.agents.service import create_run
 from factorypulse.authz.engine import org_path
-from factorypulse.core.errors import ConflictError, ForbiddenError, NotFoundError, ValidationProblem
+from factorypulse.core import telemetry
+from factorypulse.core.errors import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    RateLimitedError,
+    ValidationProblem,
+)
 from factorypulse.core.ids import uuid7
 from factorypulse.db.models import AgentDefinition, AgentRun, AgentStep, Incident, Machine, User
 from factorypulse.domain import audit
@@ -147,6 +154,32 @@ async def _target(ctx: Ctx, context: RunContextIn) -> tuple[str, Incident | None
     return path, incident, machine
 
 
+async def _user_run_limit(ctx: Ctx, idempotency_key: str) -> None:
+    """At most ``rate_limit_agent_runs_per_minute`` new runs per user per minute (doc 07 §6), counted in the
+    database so the limit holds across API replicas. Repeating an idempotent request is not a new run."""
+    settings = ctx.db.settings
+    if not settings.rate_limit_enabled:
+        return
+    if await ctx.session.scalar(text("SELECT 1 FROM agent_runs WHERE idempotency_key = :k"), {"k": idempotency_key}):
+        return
+    await ctx.session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"), {"k": f"agent-runs:{ctx.principal.user_id}"}
+    )
+    row = (
+        await ctx.session.execute(
+            text("""SELECT count(*) AS n, min(queued_at) AS oldest FROM agent_runs
+                    WHERE initiated_by_user_id = :u AND parent_run_id IS NULL
+                      AND queued_at > now() - interval '1 minute'"""),
+            {"u": ctx.principal.user_id},
+        )
+    ).one()
+    limit = settings.rate_limit_agent_runs_per_minute
+    if row.n >= limit:
+        wait = 60 - (datetime.now(UTC) - row.oldest).total_seconds()
+        telemetry.rate_limited.add(1, {"limiter": "agent_runs"})
+        raise RateLimitedError(f"At most {limit} agent runs per minute per user", retry_after=max(wait, 1.0))
+
+
 async def start_run(ctx: Ctx, data: AgentRunCreate, idempotency_key: str | None) -> AgentRun:
     if not any(data.context.model_dump().values()):
         raise ValidationProblem("Give a subject: context.incident_id, machine_id, line_id or factory_id")
@@ -155,6 +188,7 @@ async def start_run(ctx: Ctx, data: AgentRunCreate, idempotency_key: str | None)
     spec = resolve(data.agent_key or "orchestrator")
     key = f"user:{ctx.principal.user_id}:{idempotency_key}" if idempotency_key else f"user-run:{uuid7()}"
     context = {k: str(v) for k, v in data.context.model_dump().items() if v is not None}
+    await _user_run_limit(ctx, key)
     run_id, _, _ = await create_run(
         ctx.session,
         org_id=ctx.org_id,
@@ -179,13 +213,15 @@ async def investigate_incident(ctx: Ctx, incident_id: uuid.UUID) -> AgentRun:
     await require(ctx, "agent_run:execute", incident.scope_path, "agent_run", None)
     bucket = int(datetime.now(UTC).timestamp() // 900)
     spec = resolve("orchestrator")
+    key = f"investigate:{incident_id}:{ctx.principal.user_id}:{bucket}"
+    await _user_run_limit(ctx, key)
     run_id, _, _ = await create_run(
         ctx.session,
         org_id=ctx.org_id,
         spec=spec,
         trigger="USER",
         scope_path=str(incident.scope_path),
-        idempotency_key=f"investigate:{incident_id}:{ctx.principal.user_id}:{bucket}",
+        idempotency_key=key,
         input={
             "question": "Investigate this incident and build a recovery plan.",
             "context": {"incident_id": str(incident_id)},

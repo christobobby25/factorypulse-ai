@@ -103,6 +103,7 @@ def settings(database: dict[str, str], seeded: dict[str, Any]) -> Settings:
         dev_auth_enabled=True,
         dev_state_dir=seeded["state_dir"],
         log_level="WARNING",
+        rate_limit_enabled=False,  # suites send bursts on purpose; tests/integration/test_hardening.py enables it
     )
 
 

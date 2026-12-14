@@ -11,6 +11,26 @@ export function setToken(token: string | null): void {
   else sessionStorage.removeItem(TOKEN_KEY);
 }
 
+// Break-glass (M9): while a platform admin acts inside another organization, every request carries the session id,
+// except the platform's own break-glass endpoints, which run in the admin's home organization.
+const GLASS_KEY = "fp.breakGlass";
+export const BREAK_GLASS_HEADER = "X-FP-Break-Glass";
+
+export function getBreakGlass(): string | null {
+  return sessionStorage.getItem(GLASS_KEY);
+}
+
+export function setBreakGlass(sessionId: string | null): void {
+  if (sessionId) sessionStorage.setItem(GLASS_KEY, sessionId);
+  else sessionStorage.removeItem(GLASS_KEY);
+}
+
+let onBreakGlassClosed: (() => void) | null = null;
+/** Called when the API refuses the break-glass session (ended by the organization, or expired). */
+export function setBreakGlassClosedHandler(fn: (() => void) | null): void {
+  onBreakGlassClosed = fn;
+}
+
 let tokenSource: (() => Promise<string | null>) | null = null;
 /** Entra mode supplies tokens from MSAL (renewed silently); development mode keeps one in session storage. */
 export function setTokenSource(fn: (() => Promise<string | null>) | null): void {
@@ -37,6 +57,8 @@ export interface ApiOptions {
   ifMatch?: string | null;
   idempotencyKey?: string;
   signal?: AbortSignal;
+  /** Send without the break-glass header (a platform admin ending their own session acts from home). */
+  noBreakGlass?: boolean;
 }
 
 export interface ApiResult<T> {
@@ -61,6 +83,9 @@ export async function request<T>(path: string, opts: ApiOptions = {}): Promise<A
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (opts.ifMatch) headers["If-Match"] = opts.ifMatch;
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
+  const home = opts.noBreakGlass || path.startsWith("/platform/") || path.startsWith("/dev-auth/");
+  const glass = home ? null : getBreakGlass();
+  if (glass) headers[BREAK_GLASS_HEADER] = glass;
   const resp = await fetch(url, {
     method: opts.method ?? "GET",
     headers,
@@ -78,6 +103,7 @@ export async function request<T>(path: string, opts: ApiOptions = {}): Promise<A
   if (!resp.ok) {
     if (resp.status === 401) onUnauthorized?.();
     const p = json as Partial<Problem> | null;
+    if (glass && resp.status === 403 && p?.detail?.includes("break-glass session is not active")) onBreakGlassClosed?.();
     const problem: Problem = p?.status
       ? (p as Problem)
       : { type: "about:blank", title: resp.statusText || `HTTP ${resp.status}`, status: resp.status, detail: text.slice(0, 200) || undefined };

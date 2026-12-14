@@ -8,6 +8,9 @@ Consumes ``com.factorypulse.business.signal.v1`` from the ``business-rules`` sub
   where an investigation starts.
 * **Stock-out risk** (``SUPPLIER_STATUS``, ``INVENTORY``, ``PURCHASE_ORDER``): ``supply.items_at_risk`` finds a
   HIGH or CRITICAL item in the factory (every factory, for a supplier change). One SUPPLY incident per factory.
+* **Schedule adherence** (``PRODUCTION_ORDER``, M9: a batch completed or an order changed): the line's open orders,
+  run in sequence at the line's recent good-unit rate, finish more than ``SLIP_TOLERANCE`` after their due time.
+  One PRODUCTION incident per line, naming the orders at risk and the rate behind the projection.
 
 Rules are evaluated as of the signal's ``occurred_at``, so replays reproduce the same result. Re-evaluation
 updates an open incident (severity only rises, details are replaced) instead of opening another, and only when
@@ -47,6 +50,13 @@ DEFECT_RATE_HIGH = 0.15
 DEFECT_RATE_CRITICAL = 0.25
 REOPEN_WINDOW = timedelta(hours=24)  # an open incident older than this is not extended; a new one opens
 SUPPLY_SEVERITIES = {"HIGH": Severity.HIGH, "CRITICAL": Severity.CRITICAL}
+RATE_WINDOW = timedelta(
+    hours=3
+)  # batches that ended this recently set the line's current rate (one slow hour is noise)
+SLIP_TOLERANCE = timedelta(hours=1)
+SLIP_HIGH = timedelta(hours=4)
+SLIP_CRITICAL = timedelta(hours=12)
+SCHEDULE_HORIZON = timedelta(hours=72)  # orders due further out are not judged on today's rate
 
 
 @dataclass(frozen=True)
@@ -73,6 +83,11 @@ async def handle_signal(session: AsyncSession, event: CloudEvent) -> None:
         if sig.line_id is None:
             raise PoisonMessageError("QUALITY_INSPECTION signal without line_id")
         finding = await defect_spike(session, sig.line_id, sig.occurred_at)
+        findings = [finding] if finding else []
+    elif sig.kind == "PRODUCTION_ORDER":
+        if sig.line_id is None:
+            raise PoisonMessageError("PRODUCTION_ORDER signal without line_id")
+        finding = await schedule_risk(session, sig.line_id, sig.occurred_at)
         findings = [finding] if finding else []
     else:
         findings = await stockout_risk(session, sig.factory_id, sig.occurred_at)
@@ -213,6 +228,111 @@ async def stockout_risk(session: AsyncSession, factory_id: uuid.UUID | None, at:
             )
         )
     return findings
+
+
+def _slip_severity(slip: timedelta, priority: int) -> Severity | None:
+    if slip <= SLIP_TOLERANCE:
+        return None
+    level = 2 if slip > SLIP_CRITICAL else 1 if slip > SLIP_HIGH else 0
+    if priority <= 1:  # a top-priority order is one level more urgent
+        level += 1
+    return [Severity.MEDIUM, Severity.HIGH, Severity.CRITICAL][min(level, 2)]
+
+
+async def schedule_risk(session: AsyncSession, line_id: uuid.UUID, at: datetime) -> Finding | None:
+    """Project the line's open orders at its recent rate and flag those finishing after their due time.
+
+    Rate = good units of the batches run entirely within the last ``RATE_WINDOW`` / the time since the earliest
+    of them started (at least an hour), so a line that just started is not judged on an empty window. Orders run
+    one after another: IN_PROGRESS first, then by priority and planned start. Without recent batches there is no
+    evidence and no finding (a stopped line is an EQUIPMENT matter, raised from telemetry)."""
+    line = await session.get(ProductionLine, line_id)
+    if line is None:
+        return None
+    factory_id = await session.scalar(
+        text("SELECT factory_id FROM departments WHERE id = :d"), {"d": line.department_id}
+    )
+    rate_row = (
+        await session.execute(
+            text("""SELECT coalesce(sum(units_produced - units_scrapped), 0) AS good, min(started_at) AS first,
+                           count(*) AS batches
+                    FROM production_batches
+                    WHERE line_id = :line AND started_at >= :since AND ended_at <= :at"""),
+            {"line": line_id, "since": at - RATE_WINDOW, "at": at},
+        )
+    ).one()
+    if not rate_row.batches:
+        return None
+    span_h = max((at - rate_row.first).total_seconds() / 3600, 1.0)
+    rate = float(rate_row.good) / span_h
+    orders = (
+        await session.execute(
+            text("""SELECT id, order_number, sku, status, priority, quantity_planned, quantity_completed, due_at,
+                           planned_start
+                    FROM production_orders
+                    WHERE line_id = :line AND status IN ('RELEASED', 'IN_PROGRESS') AND due_at <= :horizon
+                    ORDER BY (status = 'IN_PROGRESS') DESC, priority, planned_start"""),
+            {"line": line_id, "horizon": at + SCHEDULE_HORIZON},
+        )
+    ).all()
+    target = float(line.target_units_per_hour or 0)
+    at_risk: list[dict[str, Any]] = []
+    severity: Severity | None = None
+    finish = at
+    for o in orders:
+        remaining = max(o.quantity_planned - o.quantity_completed, 0)
+        if rate <= 0:
+            slip = timedelta(days=365)
+            projected = None
+        else:
+            finish = finish + timedelta(hours=remaining / rate)
+            slip, projected = finish - o.due_at, finish
+        s = _slip_severity(slip, o.priority)
+        if s is None:
+            continue
+        severity = s if severity is None or s.rank > severity.rank else severity
+        at_risk.append(
+            {
+                "production_order_id": str(o.id),
+                "order_number": o.order_number,
+                "sku": o.sku,
+                "status": o.status,
+                "priority": o.priority,
+                "remaining_units": remaining,
+                "due_at": o.due_at.isoformat(),
+                "projected_finish": projected.isoformat() if projected else None,
+                "slip_hours": round(slip.total_seconds() / 3600, 1) if projected else None,
+                "severity": s.value,
+            }
+        )
+    if severity is None:
+        return None
+    worst = at_risk[0]
+    more = f" and {len(at_risk) - 1} more" if len(at_risk) > 1 else ""
+    slip_text = f"{worst['slip_hours']} h late" if worst["slip_hours"] is not None else "no output"
+    return Finding(
+        key=f"production:line:{line_id}",
+        category="PRODUCTION",
+        kind="SCHEDULE_SLIP",
+        title=f"Schedule at risk on {line.name}: {worst['order_number']} {slip_text}{more}",
+        severity=severity,
+        factory_id=factory_id,
+        line_id=line_id,
+        scope_path=str(line.scope_path),
+        machine_ids=[],
+        # Orders and their severities only: routine batches at the same pace are not a material change.
+        fingerprint="|".join([severity.value, *(f"{o['order_number']}:{o['severity']}" for o in at_risk)]),
+        details={
+            "rule": "schedule_adherence",
+            "as_of": at.isoformat(),
+            "rate_per_hour": round(rate, 1),
+            "target_per_hour": target or None,
+            "rate_vs_target": round(rate / target, 3) if target else None,
+            "rate_window_hours": round(span_h, 1),
+            "batches_in_window": rate_row.batches,
+            "orders": at_risk[:20],
+        },
+    )
 
 
 # ------------------------------------------------------------------ incidents

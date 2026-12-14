@@ -28,11 +28,18 @@ router = APIRouter()
 Limit = Annotated[int, Query(ge=1, le=200)]
 
 
+class BreakGlassOut(BaseModel):
+    session_id: uuid.UUID
+    home_organization_id: uuid.UUID
+    expires_at: datetime
+
+
 class MeOut(BaseModel):
     user: UserOut
     organization: OrganizationOut
     roles: list[RoleAssignmentOut]
     permissions: list[str]
+    break_glass: BreakGlassOut | None = None  # set while a platform admin acts under a break-glass session (M9)
 
 
 class OrganizationPage(BaseModel):
@@ -75,6 +82,24 @@ def _etag(response: Response, version: int) -> None:
 
 @router.get("/me", response_model=MeOut, tags=["identity"])
 async def me(ctx: CtxDep) -> Any:
+    glass = ctx.break_glass
+    if glass is not None:
+        # The admin's own record lives in their home organization; the session grants no role assignment rows.
+        await ctx.switch_tenant(glass.home_org_id)
+        user = await svc.get_user(ctx, ctx.principal.user_id)
+        await ctx.switch_tenant(ctx.org_id)
+        org = await ctx.session.get(Organization, ctx.org_id)
+        return {
+            "user": user,
+            "organization": org,
+            "roles": [],
+            "permissions": ctx.principal.permission_keys,
+            "break_glass": {
+                "session_id": glass.session_id,
+                "home_organization_id": glass.home_org_id,
+                "expires_at": glass.expires_at,
+            },
+        }
     user = await svc.get_user(ctx, ctx.principal.user_id)
     org = await ctx.session.get(Organization, ctx.org_id)
     roles = await svc.list_assignments(ctx, ctx.principal.user_id)

@@ -73,3 +73,12 @@ export type SimulatorRun = S["SimulatorRunOut"];
 export type SystemHealth = S["SystemHealth"];
 export type MetricsSummary = S["MetricsSummary"];
 export type Department = S["DepartmentOut"];
+
+// M9: hardening
+export type Notification = S["NotificationOut"];
+export type NotificationPage = S["NotificationPage"];
+export type DeadLetter = S["DeadLetter"];
+export type DeadLetterDetail = S["DeadLetterDetail"];
+export type AgentUsage = S["AgentUsage"];
+export type BreakGlassSession = S["BreakGlassSessionOut"];
+export type Organization = S["OrganizationOut"];

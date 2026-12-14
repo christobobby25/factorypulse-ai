@@ -48,6 +48,8 @@ ENTITIES: dict[str, tuple[str, ...]] = {
     "business-rules": ("subscription", "business-events", "business-rules"),
     "agent-tasks": ("queue", "agent-tasks"),
     "action-execution": ("queue", "action-execution"),
+    # Subscriptions on incidents, approval-events and action-events auto-forward here (infra servicebus module).
+    "notifications": ("queue", "notifications"),
 }
 
 Outcome = Literal["complete", "duplicate", "abandon", "dead_letter"]

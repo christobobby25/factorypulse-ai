@@ -53,6 +53,7 @@ REQUIRED_TOOLS = {
     "maintenance": {"get_machine_status", "get_machine_anomalies", "get_machine_history"},
     "quality": {"get_defect_pareto", "correlate_defects_with_lots"},
     "supply_chain": {"get_inventory_at_risk", "get_purchase_orders"},
+    "production": {"get_production_orders", "compare_lines"},
 }
 
 
@@ -212,7 +213,15 @@ async def setup_business(settings: Settings, kind: business.BusinessKind, varian
         "terms": terms,
         "require_all": True,
     }
-    if kind is not business.BusinessKind.PRODUCTION_DEFECTS:
+    if kind is business.BusinessKind.SCHEDULE_SLIP:
+        # The late order depends on due dates: the incident names it, and a correct diagnosis repeats it.
+        orders = ((match or {}).get("details") or {}).get("orders") or []
+        truth |= {
+            "terms": [orders[0]["order_number"]] if orders else [label.entity],
+            "line_id": str(label.line_id),
+            "at_risk_orders": [o["production_order_id"] for o in orders],
+        }
+    elif kind is not business.BusinessKind.PRODUCTION_DEFECTS:
         item = owner_rows(
             settings,
             "SELECT id FROM inventory_items WHERE sku = :s AND factory_id = :f",
@@ -880,6 +889,11 @@ def _grade_diagnosis(
 def _target_ok(case: Case, s: Setup, a: Any, settings: Settings) -> bool:
     if case.scenario == "equipment":
         return bool(str(a.payload.get("machine_id")) == s.truth["machine_id"])
+    if a.action_type == "SCHEDULE_CHANGE":  # an order at risk, moved off the slow line
+        return bool(
+            str(a.payload.get("production_order_id")) in s.truth.get("at_risk_orders", [])
+            and a.payload.get("new_line_id") not in (None, s.truth.get("line_id"))
+        )
     items = {line["inventory_item_id"] for line in a.payload.get("lines", [])}
     if s.truth.get("inventory_item_id") not in items:
         return False

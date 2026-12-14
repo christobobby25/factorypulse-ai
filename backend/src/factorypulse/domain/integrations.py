@@ -40,6 +40,7 @@ from factorypulse.db.models import (
 from factorypulse.domain import audit
 from factorypulse.domain.common import require
 from factorypulse.domain.context import Ctx
+from factorypulse.domain.production import order_signal
 from factorypulse.domain.quality import DefectIn, InspectionCreate, record_inspection
 from factorypulse.domain.supply import (
     OPEN_PO_STATUSES,
@@ -404,6 +405,7 @@ async def _batch_completed(ctx: Ctx, e: BatchCompleted) -> dict[str, Any]:
         order.status = "IN_PROGRESS"
     order.version += 1
     await ctx.session.flush()
+    await order_signal(ctx.session, order, e.ended_at)
     return {"batch_id": str(batch.id), "order_status": order.status}
 
 

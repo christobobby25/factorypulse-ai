@@ -8,6 +8,7 @@ import uuid
 from typing import Any
 
 from factorypulse.authz.engine import ActorType
+from factorypulse.core import telemetry
 from factorypulse.db.models import AuditEvent
 from factorypulse.domain.context import Ctx
 
@@ -48,6 +49,7 @@ async def record(
 
 async def record_denial(ctx: Ctx, permission: str, resource_type: str, resource_id: uuid.UUID | None) -> None:
     """Record an authorization denial in its own transaction, so it survives the request's rollback."""
+    telemetry.authz_denied.add(1, {"permission": permission})
     try:
         async with ctx.db.transaction(org_id=ctx.org_id, user_id=ctx.principal.user_id) as session:
             session.add(

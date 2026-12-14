@@ -63,6 +63,8 @@ resource "azurerm_servicebus_subscription" "this" {
   requires_session                     = each.value.sessions
   dead_lettering_on_message_expiration = true
   lock_duration                        = "PT1M"
+  # Forwarded messages keep their SessionId, so a session-enabled target queue still orders them per key.
+  forward_to = lookup(var.forwarding, each.value.name, null) == null ? null : azurerm_servicebus_queue.this[var.forwarding[each.value.name]].name
 }
 
 # Grants per entity: { key, principal_id, role = "sender" | "receiver", entity = "queue/<name>" | "topic/<name>" |

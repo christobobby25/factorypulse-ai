@@ -28,7 +28,7 @@ resources:
   approval_request: RC
   audit_event: R
   simulator: RX
-  system_monitoring: R
+  system_monitoring: RX        # execute = replay or discard dead letters (M9)
   integration: RX               # ERP/MES feeds: execute = service role erp_integration only
 
 roles:
@@ -69,7 +69,7 @@ roles:
       approval_request: R
       audit_event: R
       simulator: RX
-      system_monitoring: R
+      system_monitoring: RX
 
   plant_manager:
     name: Plant Manager

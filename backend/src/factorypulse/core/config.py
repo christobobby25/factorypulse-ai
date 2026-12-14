@@ -112,6 +112,18 @@ class Settings(BaseSettings):
     )
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
 
+    # Rate limiting (core/ratelimit.py, doc 07 §6). Requests per second; buckets hold ``burst_factor`` seconds.
+    rate_limit_enabled: bool = True
+    rate_limit_ip_rps: float = Field(default=50.0, gt=0)
+    rate_limit_user_read_rps: float = Field(default=20.0, gt=0)
+    rate_limit_user_write_rps: float = Field(default=5.0, gt=0)
+    rate_limit_org_rps: float = Field(default=200.0, gt=0)
+    rate_limit_burst_factor: float = Field(default=2.0, ge=1.0)
+    rate_limit_agent_runs_per_minute: int = Field(default=2, ge=1)  # per user, exact (counted in the database)
+    # Client IP for the IP bucket: the socket peer, or the right-most X-Forwarded-For entry when behind a trusted
+    # proxy (Container Apps ingress appends the caller's address; earlier entries are client-controlled).
+    rate_limit_trust_forwarded: bool = False
+
     @model_validator(mode="after")
     def _guard_dev_auth(self) -> Settings:
         if self.auth_mode == "entra":

@@ -2,7 +2,7 @@
 
 A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
 
-> **Status: Milestone 8 (administration) complete** ([M8 validation](docs/validation/M8.md) · [M7](docs/validation/M7.md) · [M6](docs/validation/M6.md) · [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) · [M5](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+> **Status: Milestone 9 (hardening and observability) complete** ([M9 validation](docs/validation/M9.md) · [Threat model](docs/security/threat-model.md) · [ASVS L2](docs/security/asvs-l2.md) · [M8](docs/validation/M8.md) · [M7](docs/validation/M7.md) · [M6](docs/validation/M6.md) · [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) · [M5](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
 
 ## Design package
 
@@ -111,7 +111,7 @@ Every HIGH or CRITICAL incident now goes to an **Operations Orchestrator**. It h
 ```bash
 cd backend
 uv run fp-sim business --scenario business_mixed --transport http   # QUALITY and SUPPLY incidents → orchestrator runs
-uv run fp-eval --suite smoke    # 10 evaluation cases (~17 s); --suite all runs 74 (~2 min)
+uv run fp-eval --suite smoke    # 11 evaluation cases (~20 s); --suite all runs 80 (~2.5 min)
 ```
 
 Open an incident's agent run in the web app to see the recovery plan, the specialists consulted and every tool call. The **MCP server** (`docker compose` service `mcp-server`, <http://localhost:8001/mcp>) exposes 12 read-only tools to external agents, with the same permissions, tenant isolation and audit as the API ([doc 05 §2.9](docs/architecture/05-api-spec.md)). The [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) has the gates and what they do and do not show.
@@ -139,6 +139,25 @@ curl -s -H "Authorization: Bearer $TOKEN" localhost:8000/api/v1/system/health | 
 ```
 
 See [M8 validation](docs/validation/M8.md).
+
+### Hardening and observability (M9)
+
+- **Notifications**: a bell in the top bar for approvals to decide, decisions and executions on your requests, HIGH/CRITICAL incidents in your scope, and break-glass sessions opened into your organization. In-app only, written by the `notifications` consumer.
+- **AI usage**: tokens, cost, runs, failures and budget meters per agent, model and day (`GET /agent-runs/usage`).
+- **Dead-letter triage**: System monitoring lists dead-lettered messages; org admins inspect, replay or discard them (audited).
+- **Rate limiting**: per IP, user (read and write) and organization, with `429` and `Retry-After`; agent runs are limited per minute in the database.
+- **Break-glass**: a platform admin opens a time-boxed, read-only, audited session into one customer organization; the tenant sees it and can end it. See the [runbook](docs/runbooks/break-glass.md).
+- **Production schedule adherence**: a PRODUCTION incident when a line falls behind its order plan, with a relief-line recommendation from the agents.
+- **Security**: `security.yml` runs CodeQL, pip-audit, npm audit, gitleaks, Trivy and ruff security rules. The web image runs nginx as a non-root user and sends security headers. See the [threat model](docs/security/threat-model.md) and the [OWASP ASVS L2 review](docs/security/asvs-l2.md).
+- **Azure observability (validated, not deployed)**: three App Insights workbooks (streaming, agent tokens and cost, API and security) and alerts for break-glass, agent budget, rate limiting, authorization denials, DLQ depth and Postgres CPU.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "localhost:8000/api/v1/notifications?unread=true" | jq .unread
+curl -s -H "Authorization: Bearer $TOKEN" "localhost:8000/api/v1/agent-runs/usage?days=7" | jq .totals
+curl -s -H "Authorization: Bearer $TOKEN" localhost:8000/api/v1/system/dead-letters | jq length
+```
+
+See [M9 validation](docs/validation/M9.md).
 
 ### Infrastructure (validated, not deployed)
 

@@ -201,6 +201,7 @@ locals {
     { key = "stream", principal_id = local.principals.stream, role = "sender", entity = "topic/anomalies" },
     { key = "correlator", principal_id = local.principals.correlator, role = "receiver", entity = "subscription/anomalies/correlator" },
     { key = "correlator", principal_id = local.principals.correlator, role = "receiver", entity = "subscription/business-events/business-rules" },
+    { key = "correlator", principal_id = local.principals.correlator, role = "receiver", entity = "queue/notifications" },
     { key = "correlator", principal_id = local.principals.correlator, role = "sender", entity = "topic/incidents" },
     { key = "correlator", principal_id = local.principals.correlator, role = "sender", entity = "queue/agent-tasks" },
     { key = "agent", principal_id = local.principals.agent, role = "receiver", entity = "queue/agent-tasks" },

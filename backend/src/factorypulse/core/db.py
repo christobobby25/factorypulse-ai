@@ -51,6 +51,7 @@ def make_sync_engine(url: str, settings: Settings, **kwargs: Any) -> Engine:
 
 class Database:
     def __init__(self, settings: Settings) -> None:
+        self.settings = settings
         self.engine: AsyncEngine = make_async_engine(settings.database_url, settings, pool_size=settings.db_pool_size)
         self.sessionmaker = async_sessionmaker(self.engine, expire_on_commit=False)
 

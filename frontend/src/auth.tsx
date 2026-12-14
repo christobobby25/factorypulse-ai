@@ -1,6 +1,15 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { api, getToken, setToken, setTokenSource, setUnauthorizedHandler } from "./api/client";
+import {
+  api,
+  getBreakGlass,
+  getToken,
+  setBreakGlass,
+  setBreakGlassClosedHandler,
+  setToken,
+  setTokenSource,
+  setUnauthorizedHandler,
+} from "./api/client";
 import type { DemoUser, Me } from "./api/types";
 import { config } from "./config";
 import type { EntraSession } from "./entra";
@@ -19,6 +28,10 @@ interface Session {
   logout: () => void;
   /** UI gating only: the API enforces every permission and scope itself. */
   can: (permission: string) => boolean;
+  /** The break-glass session a platform admin is acting under (read-only, in another organization), or null. */
+  breakGlass: string | null;
+  enterBreakGlass: (sessionId: string) => void;
+  exitBreakGlass: () => void;
 }
 
 const SessionContext = createContext<Session | null>(null);
@@ -30,6 +43,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const entra = useRef<EntraSession | null>(null);
   const queryClient = useQueryClient();
+  const [breakGlass, setGlassState] = useState<string | null>(() => getBreakGlass());
+
+  const switchGlass = useCallback(
+    (sessionId: string | null) => {
+      setBreakGlass(sessionId);
+      queryClient.clear(); // nothing cached in one organization may show in the other
+      setGlassState(sessionId);
+    },
+    [queryClient],
+  );
+  const enterBreakGlass = useCallback((sessionId: string) => switchGlass(sessionId), [switchGlass]);
+  const exitBreakGlass = useCallback(() => switchGlass(null), [switchGlass]);
+  useEffect(() => {
+    setBreakGlassClosedHandler(exitBreakGlass);
+    return () => setBreakGlassClosedHandler(null);
+  }, [exitBreakGlass]);
 
   useEffect(() => {
     if (!config.entra) return;
@@ -51,6 +80,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     queryClient.clear();
+    setBreakGlass(null);
+    setGlassState(null);
     setTokenState(null);
     if (entra.current) {
       setTokenSource(null);
@@ -63,7 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => setUnauthorizedHandler(logout), [logout]);
 
   const meQuery = useQuery({
-    queryKey: ["me", token],
+    queryKey: ["me", token, breakGlass],
     queryFn: () => api<Me>("/me"),
     enabled: !!token,
     staleTime: 5 * 60_000,
@@ -96,8 +127,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       can: (p) => perms.has(p),
+      breakGlass,
+      enterBreakGlass,
+      exitBreakGlass,
     };
-  }, [token, ready, meQuery.data, meQuery.isLoading, error, login, logout]);
+  }, [token, ready, meQuery.data, meQuery.isLoading, error, login, logout, breakGlass, enterBreakGlass, exitBreakGlass]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

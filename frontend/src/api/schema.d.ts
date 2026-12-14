@@ -39,6 +39,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-runs/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Agent Usage
+         * @description Tokens, cost and runs over the last ``days`` (by day, agent and model), and the organization's budgets.
+         */
+        get: operations["agent_usage_api_v1_agent_runs_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-runs/{run_id}": {
         parameters: {
             query?: never;
@@ -272,6 +292,46 @@ export interface paths {
         get: operations["get_batch_api_v1_batches__batch_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/break-glass-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Organization Sessions
+         * @description Break-glass sessions on the caller's organization (``audit_event:read``).
+         */
+        get: operations["organization_sessions_api_v1_break_glass_sessions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/break-glass-sessions/{session_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Session
+         * @description End a session now: the platform admin who opened it, or an org admin of the organization.
+         */
+        post: operations["end_session_api_v1_break_glass_sessions__session_id__end_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -858,6 +918,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Notifications */
+        get: operations["list_notifications_api_v1_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Read
+         * @description Mark the given notifications (or all, when ``ids`` is omitted) as read.
+         */
+        post: operations["mark_read_api_v1_notifications_read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations": {
         parameters: {
             query?: never;
@@ -905,6 +1002,31 @@ export interface paths {
         get: operations["list_permissions_api_v1_permissions_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/break-glass": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Sessions
+         * @description The calling platform admin's sessions.
+         */
+        get: operations["my_sessions_api_v1_platform_break_glass_get"];
+        put?: never;
+        /**
+         * Start Session
+         * @description Open a time-boxed, read-only session on another organization (platform admins only). Audited in both
+         *     organizations; the organization's admins are notified. Act in it with the ``X-FP-Break-Glass`` header.
+         */
+        post: operations["start_session_api_v1_platform_break_glass_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1317,6 +1439,86 @@ export interface paths {
         get: operations["supplier_performance_api_v1_suppliers__supplier_id__performance_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/dead-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Dead Letters
+         * @description This organization's dead-lettered messages on the Postgres bus, newest first (409 on Service Bus).
+         */
+        get: operations["list_dead_letters_api_v1_system_dead_letters_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/dead-letters/{seq}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Dead Letter
+         * @description One dead letter with its CloudEvent envelope, error and replay eligibility.
+         */
+        get: operations["get_dead_letter_api_v1_system_dead_letters__seq__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/dead-letters/{seq}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard Dead Letter
+         * @description Mark the message as handled without delivering it (kept for the record). Audited.
+         */
+        post: operations["discard_dead_letter_api_v1_system_dead_letters__seq__discard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/dead-letters/{seq}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay Dead Letter
+         * @description Put the message back on its queue with a fresh attempt budget. Audited.
+         */
+        post: operations["replay_dead_letter_api_v1_system_dead_letters__seq__replay_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1816,6 +2018,24 @@ export interface components {
             /** Tool Key */
             tool_key: string | null;
         };
+        /** AgentUsage */
+        AgentUsage: {
+            budget: components["schemas"]["Budget"] | null;
+            /** By Agent */
+            by_agent: components["schemas"]["UsageByAgent"][];
+            /** By Model */
+            by_model: components["schemas"]["UsageByModel"][];
+            /** Daily */
+            daily: components["schemas"]["UsageDay"][];
+            /** Days */
+            days: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            totals: components["schemas"]["UsageTotals"];
+        };
         /** AnomalyOut */
         AnomalyOut: {
             /** Acknowledged At */
@@ -2209,6 +2429,89 @@ export interface components {
             /** Units Scrapped */
             units_scrapped: number;
         };
+        /** BreakGlassOut */
+        BreakGlassOut: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Home Organization Id
+             * Format: uuid
+             */
+            home_organization_id: string;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+        };
+        /** BreakGlassSessionOut */
+        BreakGlassSessionOut: {
+            /** Active */
+            active: boolean;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name?: string | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Ticket */
+            ticket: string;
+            /** User Id */
+            user_id?: string | null;
+            /** User Name */
+            user_name?: string | null;
+        };
+        /** BreakGlassStart */
+        BreakGlassStart: {
+            /**
+             * Duration Minutes
+             * @default 60
+             */
+            duration_minutes: number;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Reason */
+            reason: string;
+            /** Ticket */
+            ticket: string;
+        };
+        /** Budget */
+        Budget: {
+            /** Runs Last Hour */
+            runs_last_hour: number;
+            /** Runs Per Hour */
+            runs_per_hour: number;
+            /** Tokens Per Day */
+            tokens_per_day: number;
+            /** Tokens Today */
+            tokens_today: number;
+        };
         /** ChainVerification */
         ChainVerification: {
             /** First Invalid Event Id */
@@ -2299,6 +2602,50 @@ export interface components {
             seq: number;
             /** Type */
             type: string;
+        };
+        /** DeadLetterDetail */
+        DeadLetterDetail: {
+            /** Attempts */
+            attempts: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Envelope */
+            envelope: {
+                [key: string]: unknown;
+            };
+            /** Last Error */
+            last_error: string | null;
+            /** Max Attempts */
+            max_attempts: number;
+            /** Message Key */
+            message_key: string;
+            /** Queue */
+            queue: string;
+            /** Replay Count */
+            replay_count: number;
+            /** Replay Note */
+            replay_note: string | null;
+            /** Replayable */
+            replayable: boolean;
+            /** Seq */
+            seq: number;
+            /** Type */
+            type: string;
+        };
+        /** DeadLetterResolution */
+        DeadLetterResolution: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "REPLAY" | "DISCARD";
+            /** Queue */
+            queue: string;
+            /** Seq */
+            seq: number;
         };
         /** DecisionIn */
         DecisionIn: {
@@ -3291,8 +3638,21 @@ export interface components {
             /** Overdue */
             overdue: number;
         };
+        /** MarkRead */
+        MarkRead: {
+            /** Ids */
+            ids?: string[] | null;
+        };
+        /** MarkReadResult */
+        MarkReadResult: {
+            /** Unread */
+            unread: number;
+            /** Updated */
+            updated: number;
+        };
         /** MeOut */
         MeOut: {
+            break_glass?: components["schemas"]["BreakGlassOut"] | null;
             organization: components["schemas"]["OrganizationOut"];
             /** Permissions */
             permissions: string[];
@@ -3450,6 +3810,44 @@ export interface components {
             items: components["schemas"]["MovementOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+        };
+        /** NotificationOut */
+        NotificationOut: {
+            /** Body */
+            body: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Link */
+            link: string | null;
+            /** Read At */
+            read_at: string | null;
+            /** Resource Id */
+            resource_id: string | null;
+            /** Resource Type */
+            resource_type: string | null;
+            /** Severity */
+            severity: string | null;
+            /** Title */
+            title: string;
+        };
+        /** NotificationPage */
+        NotificationPage: {
+            /** Items */
+            items: components["schemas"]["NotificationOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Unread */
+            unread: number;
         };
         /** OrganizationCreate */
         OrganizationCreate: {
@@ -4473,6 +4871,69 @@ export interface components {
             /** State */
             state: string;
         };
+        /** UsageByAgent */
+        UsageByAgent: {
+            /** Agent Key */
+            agent_key: string;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Failed */
+            failed: number;
+            /** P95 Duration S */
+            p95_duration_s: number | null;
+            /** Runs */
+            runs: number;
+            /** Tokens */
+            tokens: number;
+        };
+        /** UsageByModel */
+        UsageByModel: {
+            /** Calls */
+            calls: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Model */
+            model: string;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+        };
+        /** UsageDay */
+        UsageDay: {
+            /** Cost Usd */
+            cost_usd: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Failed */
+            failed: number;
+            /** Runs */
+            runs: number;
+            /** Tokens */
+            tokens: number;
+        };
+        /** UsageTotals */
+        UsageTotals: {
+            /** Avg Cost Per Run */
+            avg_cost_per_run: number | null;
+            /** Avg Tokens Per Run */
+            avg_tokens_per_run: number | null;
+            /** Budget Exceeded */
+            budget_exceeded: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Failed */
+            failed: number;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Runs */
+            runs: number;
+            /** Succeeded */
+            succeeded: number;
+        };
         /** UserCreate */
         UserCreate: {
             /** Display Name */
@@ -4843,6 +5304,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentRunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    agent_usage_api_v1_agent_runs_usage_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentUsage"];
                 };
             };
             /** @description Validation Error */
@@ -5334,6 +5826,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    organization_sessions_api_v1_break_glass_sessions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassSessionOut"][];
+                };
+            };
+        };
+    };
+    end_session_api_v1_break_glass_sessions__session_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassSessionOut"];
                 };
             };
             /** @description Validation Error */
@@ -6982,6 +7525,72 @@ export interface operations {
             };
         };
     };
+    list_notifications_api_v1_notifications_get: {
+        parameters: {
+            query?: {
+                unread?: boolean;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_read_api_v1_notifications_read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkRead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkReadResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_organizations_api_v1_organizations_get: {
         parameters: {
             query?: {
@@ -7118,6 +7727,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PermissionOut"][];
+                };
+            };
+        };
+    };
+    my_sessions_api_v1_platform_break_glass_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassSessionOut"][];
+                };
+            };
+        };
+    };
+    start_session_api_v1_platform_break_glass_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BreakGlassStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakGlassSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8148,6 +8810,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SupplierPerformanceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_dead_letters_api_v1_system_dead_letters_get: {
+        parameters: {
+            query?: {
+                queue?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetter"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dead_letter_api_v1_system_dead_letters__seq__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seq: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetterDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discard_dead_letter_api_v1_system_dead_letters__seq__discard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seq: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetterResolution"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_dead_letter_api_v1_system_dead_letters__seq__replay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                seq: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetterResolution"];
                 };
             };
             /** @description Validation Error */

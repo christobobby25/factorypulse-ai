@@ -2,7 +2,8 @@
 
     fp-worker stream-processor   # Event Hubs → windows/detectors → machine_state, anomalies (+ events)
     fp-worker ts-sink            # Event Hubs → time-series store
-    fp-worker correlator         # anomalies → incidents (+ agent task requests); business rules; OEE rollups
+    fp-worker correlator         # anomalies → incidents (+ agent task requests); business rules; OEE rollups;
+                                 # in-app notifications (M9)
     fp-worker agent              # agent tasks → agent runs (LangGraph + tool gateway) → approval requests
     fp-worker executor           # approved actions → work orders / shutdown records; approval expiry timer
     fp-worker simulator          # simulator runs requested in the web app → telemetry in real time (M8)
@@ -34,6 +35,7 @@ from factorypulse.bus import make_consumer, run_relay
 from factorypulse.core.config import Settings, get_settings
 from factorypulse.core.logging import configure_logging
 from factorypulse.core.telemetry import configure_from_settings, shutdown
+from factorypulse.domain import notifications
 from factorypulse.incidents import business
 from factorypulse.incidents.correlator import QUEUE, handle_anomaly
 from factorypulse.incidents.rollups import run_rollups
@@ -88,6 +90,7 @@ async def _main(kinds: list[str], from_beginning: bool) -> None:
         tasks.append(make_consumer(settings, sm, QUEUE, handle_anomaly).run(stop))
         tasks.append(make_consumer(settings, sm, business.QUEUE, business.handle_signal).run(stop))
         tasks.append(run_rollups(sm, stop))
+        tasks.append(make_consumer(settings, sm, notifications.QUEUE, notifications.handle_event).run(stop))
     if "agent" in kinds:
         tasks.append(AgentRunner(settings).run(stop))
     if "executor" in kinds:

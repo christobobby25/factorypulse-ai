@@ -10,15 +10,12 @@ server {
   set $fp_api ${FP_API_UPSTREAM};
   root /usr/share/nginx/html;
 
-  add_header X-Content-Type-Options nosniff always;
-  add_header Referrer-Policy no-referrer always;
-  add_header X-Frame-Options DENY always;
-  add_header Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://login.microsoftonline.com; frame-src https://login.microsoftonline.com; frame-ancestors 'none'" always;
+  include /etc/nginx/fp-security-headers.conf;
 
   location = /healthz { access_log off; return 200 "ok\n"; }
 
   # Runtime configuration written at start-up (docker/40-fp-config.sh); must never be cached across deployments.
-  location = /config.js { add_header Cache-Control "no-store"; }
+  location = /config.js { include /etc/nginx/fp-security-headers.conf; add_header Cache-Control "no-store"; }
 
   # Server-sent events: no buffering, long reads.
   location = /api/v1/stream {
@@ -39,9 +36,10 @@ server {
   }
 
   # Hashed assets are immutable; the SPA shell is never cached.
-  location /assets/ { expires 1y; add_header Cache-Control "public, immutable"; }
+  location /assets/ { expires 1y; include /etc/nginx/fp-security-headers.conf; add_header Cache-Control "public, immutable"; }
   location / {
     try_files $uri /index.html;
+    include /etc/nginx/fp-security-headers.conf;
     add_header Cache-Control "no-store";
   }
 }

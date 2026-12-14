@@ -979,6 +979,9 @@ async def decide(ctx: Ctx, approval_id: uuid.UUID, data: DecisionIn, if_match: i
             row.status = "APPROVED"
     if row.status != "PENDING":
         row.decided_at = datetime.now(UTC)
+        telemetry.approval_decision_s.record(
+            (row.decided_at - row.created_at).total_seconds(), {"action_type": row.action_type, "status": row.status}
+        )
     row.version += 1
     row.updated_at = datetime.now(UTC)
     await ctx.session.flush()

@@ -77,6 +77,9 @@ locals {
       env = merge(local.backend_env, {
         FP_DATABASE_URL = local.db_url.api
         FP_SERVICE_NAME = "factorypulse-api"
+        # Reached only through the web app's nginx and the Container Apps ingress, which append the caller's
+        # address to X-Forwarded-For (rate limiting per client IP, doc 07 §6).
+        FP_RATE_LIMIT_TRUST_FORWARDED = "true"
       })
       secret_env = local.appinsights
     }

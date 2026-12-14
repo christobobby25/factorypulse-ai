@@ -41,13 +41,14 @@ log = logging.getLogger(__name__)
 # Topic → subscription queues. Queues not listed here are addressed directly.
 TOPICS: dict[str, tuple[str, ...]] = {
     "anomalies": ("correlator",),
-    "incidents": (),  # the live UI reads the database (SSE); agent feedback subscribes in M5
-    "approval-events": (),  # notifications and agent feedback subscribe in M5
+    # The live UI reads the database (SSE). In-app notifications subscribe to these three (M9).
+    "incidents": ("notifications",),
+    "approval-events": ("notifications",),
     "agent-events": (),
-    "action-events": (),
+    "action-events": ("notifications",),
     "business-events": ("business-rules",),  # inspections, supplier status, stock levels (M5)
 }
-QUEUES = {"correlator", "business-rules", "agent-tasks", "action-execution"}
+QUEUES = {"correlator", "business-rules", "agent-tasks", "action-execution", "notifications"}
 
 
 class PoisonMessageError(Exception):

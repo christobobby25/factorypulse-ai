@@ -36,21 +36,22 @@ function EntraLogin() {
   );
 }
 
+const PLATFORM = "factorypulse-platform";
+
 function DevLogin() {
   const { login } = useSession();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const users = useQuery({ queryKey: ["demo-users"], queryFn: () => api<DemoUser[]>("/dev-auth/users") });
   const byOrg = new Map<string, DemoUser[]>();
-  for (const u of users.data ?? []) {
-    if (u.org === "factorypulse-platform") continue;
-    byOrg.set(u.org, [...(byOrg.get(u.org) ?? []), u]);
-  }
+  // Tenants first; the platform operator (organizations, break-glass) last.
+  const sorted = [...(users.data ?? [])].sort((a, b) => Number(a.org === PLATFORM) - Number(b.org === PLATFORM));
+  for (const u of sorted) byOrg.set(u.org, [...(byOrg.get(u.org) ?? []), u]);
   async function choose(u: DemoUser) {
     setError(null);
     try {
       await login(u);
-      navigate(u.role === "maintenance_manager" || u.role === "plant_manager" ? "/approvals" : "/");
+      navigate(u.org === PLATFORM ? "/platform/break-glass" : u.role === "maintenance_manager" || u.role === "plant_manager" ? "/approvals" : "/");
     } catch (e) {
       setError(errorMessage(e));
     }

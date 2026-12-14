@@ -22,7 +22,10 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from factorypulse.authz.engine import org_path
+from factorypulse.core import telemetry
 from factorypulse.core.config import get_settings
+from factorypulse.core.errors import ConflictError, NotFoundError
+from factorypulse.domain import audit
 from factorypulse.domain.common import require
 from factorypulse.domain.context import Ctx
 
@@ -355,3 +358,87 @@ async def metrics_summary(ctx: Ctx, hours: int) -> MetricsSummary:
         simulator_runs=int(totals["sims"]),
         hourly=[HourPoint.model_validate(dict(r)) for r in hourly],
     )
+
+
+# ------------------------------------------------------------------ dead-letter triage (M9)
+
+# Queues whose dead letters have their own recovery path, so a raw replay is refused.
+REPLAY_ELSEWHERE = {
+    "action-execution": "Retry the execution from the approval request instead (it re-checks the approval)",
+}
+
+
+class DeadLetterDetail(DeadLetter):
+    message_key: str
+    max_attempts: int
+    replay_count: int
+    envelope: dict[str, Any]
+    replayable: bool
+    replay_note: str | None
+
+
+class DeadLetterResolution(BaseModel):
+    seq: int
+    queue: str
+    action: Literal["REPLAY", "DISCARD"]
+
+
+def _postgres_bus_only() -> None:
+    if get_settings().event_bus != "postgres":
+        raise ConflictError(
+            "Dead letters live in Service Bus in this deployment: triage them there (Service Bus Explorer)"
+        )
+
+
+async def list_dead_letters(ctx: Ctx, queue: str | None, limit: int) -> list[DeadLetter]:
+    await require(ctx, "system_monitoring:read", org_path(ctx.org_id), "dead_letter", None)
+    _postgres_bus_only()
+    rows = (await ctx.session.execute(text("SELECT * FROM bus_dead_letters(200)"))).mappings()
+    out = [DeadLetter.model_validate(dict(r)) for r in rows if queue is None or r["queue"] == queue]
+    return out[:limit]
+
+
+async def get_dead_letter(ctx: Ctx, seq: int) -> DeadLetterDetail:
+    await require(ctx, "system_monitoring:read", org_path(ctx.org_id), "dead_letter", None)
+    _postgres_bus_only()
+    row = (await ctx.session.execute(text("SELECT * FROM bus_dead_letter(:seq)"), {"seq": seq})).mappings().first()
+    if row is None:
+        raise NotFoundError("Dead letter not found")
+    note = REPLAY_ELSEWHERE.get(row["queue"])
+    return DeadLetterDetail.model_validate({**row, "replayable": note is None, "replay_note": note})
+
+
+async def resolve_dead_letter(ctx: Ctx, seq: int, action: Literal["REPLAY", "DISCARD"]) -> DeadLetterResolution:
+    """Replay (back to the queue with a fresh attempt budget) or discard (kept, never delivered). Audited.
+
+    Consumers are idempotent (``processed_messages``, unique keys), so a replay of a message that partly took
+    effect is safe. A replayed message may run after newer messages with the same key: handlers that depend on
+    order re-read current state rather than trusting the message."""
+    path = org_path(ctx.org_id)
+    await require(ctx, "system_monitoring:execute", path, "dead_letter", None)
+    _postgres_bus_only()
+    detail = await get_dead_letter(ctx, seq)
+    if action == "REPLAY" and not detail.replayable:
+        raise ConflictError(detail.replay_note or "This message cannot be replayed")
+    queue = await ctx.session.scalar(
+        text("SELECT bus_dead_letter_resolve(:seq, :action, :user)"),
+        {"seq": seq, "action": action, "user": ctx.principal.user_id},
+    )
+    if queue is None:  # resolved concurrently
+        raise ConflictError("The message is no longer dead-lettered")
+    telemetry.dead_letters_resolved.add(1, {"action": action.lower(), "queue": str(queue)})
+    await audit.record(
+        ctx,
+        f"dead_letter.{action.lower()}",
+        "dead_letter",
+        None,
+        details={
+            "seq": seq,
+            "queue": queue,
+            "type": detail.type,
+            "message_id": str(detail.envelope.get("id")),
+            "attempts": detail.attempts,
+            "last_error": (detail.last_error or "")[:300],
+        },
+    )
+    return DeadLetterResolution(seq=seq, queue=str(queue), action=action)

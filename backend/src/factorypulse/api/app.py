@@ -14,11 +14,13 @@ from factorypulse.api.routers import (
     agents,
     approvals,
     assets,
+    break_glass,
     dashboards,
     dev_auth,
     identity,
     integrations,
     maintenance,
+    notifications,
     operations,
     production,
     quality,
@@ -32,13 +34,22 @@ from factorypulse.auth.dev_issuer import DevIssuer
 from factorypulse.auth.tokens import TokenValidator
 from factorypulse.core.config import Settings, get_settings
 from factorypulse.core.db import Database
-from factorypulse.core.errors import install_problem_handlers
+from factorypulse.core.errors import ProblemError, install_problem_handlers, problem_response
 from factorypulse.core.ids import uuid7
 from factorypulse.core.logging import configure_logging, org_id_var, request_id_var, user_id_var
+from factorypulse.core.ratelimit import Limit, Limiters, Policy
 from factorypulse.core.telemetry import configure_from_settings, instrument_app
 
 log = logging.getLogger("factorypulse.api")
 API_PREFIX = "/api/v1"
+
+
+def _client_ip(request: Request, trust_forwarded: bool) -> str:
+    if trust_forwarded:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[-1].strip()
+    return request.client.host if request.client else "unknown"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -76,11 +87,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.token_validator = TokenValidator(settings, dev_issuer)
 
     install_problem_handlers(app)
+    burst = settings.rate_limit_burst_factor
+    limiters = Limiters(
+        Policy(
+            enabled=settings.rate_limit_enabled,
+            ip=Limit.per_second(settings.rate_limit_ip_rps, burst),
+            user_read=Limit.per_second(settings.rate_limit_user_read_rps, burst),
+            user_write=Limit.per_second(settings.rate_limit_user_write_rps, burst),
+            org=Limit.per_second(settings.rate_limit_org_rps, burst),
+        )
+    )
+    app.state.limiters = limiters
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "If-Match", "Idempotency-Key"],
+        allow_headers=["Authorization", "Content-Type", "If-Match", "Idempotency-Key", "X-FP-Break-Glass"],
         expose_headers=["ETag", "Location"],
     )
 
@@ -91,6 +113,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         token = request_id_var.set(rid)
         started = time.perf_counter()
         try:
+            if request.url.path not in ("/healthz", "/readyz"):
+                try:
+                    limiters.check_ip(_client_ip(request, settings.rate_limit_trust_forwarded))
+                except ProblemError as exc:  # middleware runs outside the exception handlers
+                    refused = problem_response(request, exc)
+                    refused.headers["X-Request-ID"] = rid
+                    return refused
             response = await call_next(request)
             response.headers["X-Request-ID"] = rid
             if request.url.path not in ("/healthz", "/readyz"):
@@ -125,6 +154,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dashboards.router, prefix=API_PREFIX)
     app.include_router(simulator.router, prefix=API_PREFIX)
     app.include_router(system.api_router, prefix=API_PREFIX)
+    app.include_router(notifications.router, prefix=API_PREFIX)
+    app.include_router(break_glass.router, prefix=API_PREFIX)
     app.include_router(integrations.router, prefix=API_PREFIX)
     app.include_router(stream.router, prefix=API_PREFIX)
     if dev_issuer is not None:

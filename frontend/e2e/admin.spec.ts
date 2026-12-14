@@ -53,7 +53,8 @@ test("audit log: hash chain verifies and filters by action prefix", async ({ pag
 
   await page.getByLabel("Action").fill("role_assignment.*");
   await expectLoaded(page);
-  const rows = page.locator("table tbody tr");
+  // The break-glass sessions card (M9) has its own table on this page.
+  const rows = page.getByTestId("audit-events").locator("tbody tr");
   await expect(rows.first()).toContainText("role_assignment.");
   await rows.first().getByRole("button", { name: "Details" }).click();
   await expect(page.locator(".detail-row")).toBeVisible();

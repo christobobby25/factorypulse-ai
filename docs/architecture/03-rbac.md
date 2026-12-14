@@ -31,7 +31,7 @@ Actions: **R**ead · **C**reate · **U**pdate · **D**elete · **A**pprove · e*
 
 | Key | Role | Typical scope | Intent |
 |---|---|---|---|
-| `platform_admin` | Platform Admin | Platform | Manages organizations and the platform. **No tenant business data by default.** |
+| `platform_admin` | Platform Admin | Platform | Manages organizations and the platform. **No tenant business data by default.** The one exception is a break-glass session (M9): read-only access to one organization with the Auditor's grants, time-boxed (≤ 4 h), with a reason and ticket, notified to the organization's admins and audited per request in its chain ([runbook](../runbooks/break-glass.md)) |
 | `org_admin` | Organization Admin | ORG | Users, role assignments, asset hierarchy, org settings |
 | `plant_manager` | Plant Manager | FACTORY | Accountable for one plant; high-risk approvals |
 | `production_manager` | Production Manager | FACTORY/DEPT/LINE | Orders, schedules, output |
@@ -70,7 +70,7 @@ Legend: letters are granted actions; `—` none; `*` see condition notes. Scope 
 | `approval_request` | — | R | R C | R C | R C | R C | R C | R C | — | R | R |
 | `audit_event` | R¹³ | R | — | — | — | — | — | — | — | — | R |
 | `simulator` | R X | R X | — | — | — | — | — | — | R | — | — |
-| `system_monitoring` | R | R¹⁴ | — | — | — | — | — | — | R¹⁴ | — | R |
+| `system_monitoring` | R | R X¹⁴ | — | — | — | — | — | — | R¹⁴ | — | R |
 | `integration` ¹⁵ | — | — | — | — | — | — | — | — | — | — | R |
 
 **Condition notes**
@@ -88,7 +88,7 @@ Legend: letters are granted actions; `—` none; `*` see condition notes. Scope 
 11. Cannot approve an adjustment they created. Adjustments above `inventory_adjustment_value_limit` also need Plant Manager approval.
 12. Read-only agent toolsets: tools that propose actions are filtered out for these roles.
 13. Platform-level audit events only (org lifecycle, break-glass); not tenant business events.
-14. Tenant-scoped health view (queue depth, agent failures, ingestion lag for their org).
+14. Tenant-scoped health view (queue depth, agent failures, ingestion lag for their org). Execute (Org Admin, M9): replay or discard the organization's dead letters, audited.
 15. ERP/MES integration events (M5). Only the **service role** `erp_integration` holds `integration:execute` (post events to `POST /integrations/erp/events`); it is not a human role and has no other grant. It is assigned at ORG scope to a service identity: a seeded one locally, an Entra app registration (client credentials) in Azure. The business changes those events cause (receipts, supplier status, inspections) run through the same domain services, validation and audit trail as a user's.
 
 ## 4. Agent principals
@@ -98,6 +98,10 @@ Each organization has one agent principal per agent key (`agent:orchestrator`, `
 * **Effective permissions** of an agent run = `agent_principal.allowed_permissions ∩ initiating_user.permissions(scope)` for user-triggered runs. For incident-triggered runs it is `agent_principal.allowed_permissions` limited to the **incident's factory scope**.
 * Agent principals may hold `*:read` and `approval_request:create` for their domain. They **never** hold `*:approve`, `*:delete`, `user:*`, `role_assignment:*` or `audit_event:*`. A migration-level check constraint and a unit test assert this.
 * Agents cannot execute actions directly. Execution happens only in `action-executor` after an approval reaches `APPROVED`.
+
+### 4a. Break-glass (M9)
+
+A platform admin who opens a session and sends `X-FP-Break-Glass: <session id>` is given, for that request only, a principal with `actor_type = PLATFORM_ADMIN`, `is_platform_admin = false` (no platform grants inside the tenant) and a single `auditor` assignment at the organization's scope. Every permission check, scope filter and RLS policy then applies as for an auditor. Ending the session needs `role_assignment:delete` in the organization (org admins), or being the admin who opened it. Tests: `tests/integration/test_hardening.py`, `tests/security/test_cross_tenant_api.py::test_hardening_endpoints_are_isolated`.
 
 ## 5. Separation of duties (approvals)
 

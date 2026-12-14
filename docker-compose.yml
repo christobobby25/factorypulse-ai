@@ -69,7 +69,10 @@ services:
 
   api:
     build: { context: ./backend }
-    environment: *backend-env
+    environment:
+      <<: *backend-env
+      # Behind the web container's nginx, the client is the right-most X-Forwarded-For entry (rate limiting, M9).
+      FP_RATE_LIMIT_TRUST_FORWARDED: "true"
     ports: ["8000:8000"]
     volumes:
       - devstate:/app/.dev

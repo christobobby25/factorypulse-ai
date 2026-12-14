@@ -8,6 +8,7 @@ import { Layout } from "./components/Layout";
 import { Loading } from "./components/ui";
 import { LiveProvider } from "./live";
 import { AuditPage, RolesPage, SimulatorPage, SystemPage, TechniciansPage } from "./pages/Admin";
+import { BreakGlassPage, UsagePage } from "./pages/Hardening";
 import { AgentRunList, AgentRunView } from "./pages/AgentRuns";
 import { ApprovalList, ApprovalView } from "./pages/Approvals";
 import { IncidentList, IncidentView } from "./pages/Incidents";
@@ -42,7 +43,8 @@ function Authed({ children }: { children: ReactNode }) {
 }
 
 function Home() {
-  const { can } = useSession();
+  const { can, me, breakGlass } = useSession();
+  if (me?.user.is_platform_admin && !breakGlass) return <Navigate to="/platform/break-glass" replace />;
   return <Navigate to={can("asset:read") ? "/dashboard" : can("telemetry:read") ? "/monitoring" : can("approval_request:read") ? "/approvals" : "/incidents"} replace />;
 }
 
@@ -77,6 +79,8 @@ function App() {
         <Route path="admin/audit" element={<AuditPage />} />
         <Route path="admin/simulator" element={<SimulatorPage />} />
         <Route path="admin/system" element={<SystemPage />} />
+        <Route path="ai-usage" element={<UsagePage />} />
+        <Route path="platform/break-glass" element={<BreakGlassPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

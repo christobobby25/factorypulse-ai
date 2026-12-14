@@ -413,6 +413,14 @@ erDiagram
 * `bus_queue_stats()` and `bus_dead_letters(max_rows)` (`SECURITY DEFINER`, granted to `fp_app`): queue depth and dead letters of the Postgres bus, filtered to `app_current_org()`, because `bus_messages` itself has no RLS and is not granted to `fp_app`.
 * `ts_minute_brin`: a BRIN index on `ts_minute (minute)`, for the hourly readings series of `GET /system/metrics/summary`.
 
+**As built (M9)**, migration `0009_hardening`:
+
+* `notifications` (tenant table, forced RLS): `user_id` (composite FK to `users` in the same organization), `kind` (`INCIDENT`, `APPROVAL_REQUESTED`, `APPROVAL_DECIDED`, `ACTION_EXECUTED`, `ACTION_FAILED`, `BREAK_GLASS`), `severity`, `title`, `body`, `link` (a relative web path), `resource_type`/`resource_id`, `event_id` (the CloudEvent or session that caused it), `created_at`, `read_at`. `UNIQUE (user_id, event_id, kind)` makes redelivery harmless. Indexes for the inbox (`organization_id, user_id, created_at DESC`) and the unread count (partial, `read_at IS NULL`). `fp_app` may `SELECT, INSERT` and update `read_at` only; users read their own rows (an API filter on top of tenant RLS).
+* `break_glass_sessions` (tenant table, forced RLS, owned by the *target* organization so its admins see every session): the platform admin's `user_id`, `reason` (20–1000 characters), `ticket`, `started_at`, `expires_at` (at most 4 h after the start, a `CHECK`), `ended_at`, `ended_by`. The partial unique index `break_glass_one_open` allows one open session per admin and organization. `fp_app` may `SELECT, INSERT` and update `ended_at, ended_by` only.
+* `break_glass_resolve(session, user)` (`SECURITY DEFINER`): the session's organization and expiry if it is open, unexpired and the user's, so the API can resolve the `X-FP-Break-Glass` header before it switches tenant. `break_glass_mine()`: a platform admin's own sessions across organizations.
+* `bus_messages`: status may now be `DISCARDED`; new columns `replay_count`, `resolved_by`, `resolved_at`. `bus_dead_letter(seq)` (detail with the envelope) and `bus_dead_letter_resolve(seq, action, user)` (`REPLAY` → `PENDING` with attempts reset, `DISCARD` → `DISCARDED`), both `SECURITY DEFINER`, filtered to `app_current_org()` and to `DEAD` messages, granted to `fp_app`. `bus_messages` itself stays worker-only.
+* The permission catalog gains `system_monitoring:execute` (`sync_catalog`).
+
 ## 3. Key constraints
 
 | Table | Constraint | Purpose |

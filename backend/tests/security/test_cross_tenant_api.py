@@ -250,3 +250,70 @@ def test_administration_is_isolated(client: Any, auth: Callable[..., dict[str, s
         assert not {e["resource_id"] for e in events_b} & {run["id"]}
     finally:
         owner_exec(database, "DELETE FROM simulator_runs")
+
+
+def test_hardening_endpoints_are_isolated(
+    client: Any, auth: Callable[..., dict[str, str]], database: dict[str, str]
+) -> None:
+    """M9: notifications, dead letters, break-glass sessions and agent usage stay inside the tenant."""
+    from tests.agent_support import owner_exec
+
+    a, b = auth("org_admin", A), auth("org_admin", B)
+    org_a = owner_exec(database, "SELECT id::text FROM organizations WHERE slug = %s", (A,))[0][0]
+    user_a = owner_exec(database, "SELECT id::text FROM users WHERE organization_id = %s LIMIT 1", (org_a,))[0][0]
+    note = owner_exec(
+        database,
+        """INSERT INTO notifications (id, organization_id, user_id, kind, severity, title, event_id)
+           VALUES (gen_random_uuid(), %s, %s, 'TEST', 'INFO', 'cross-tenant probe', gen_random_uuid())
+           RETURNING id::text""",
+        (org_a, user_a),
+    )[0][0]
+    dead = owner_exec(
+        database,
+        """INSERT INTO bus_messages (id, queue, message_key, type, organization_id, envelope, status, attempts)
+           VALUES (gen_random_uuid(), 'notifications', 'k', 'test.dead.v1', %s, '{}', 'DEAD', 5) RETURNING seq""",
+        (org_a,),
+    )[0][0]
+    platform = owner_exec(
+        database,
+        "SELECT u.id FROM users u JOIN organizations o ON o.id = u.organization_id "
+        "WHERE o.slug = 'factorypulse-platform' LIMIT 1",
+    )[0][0]
+    glass = owner_exec(
+        database,
+        """INSERT INTO break_glass_sessions (id, organization_id, user_id, reason, ticket, started_at, expires_at)
+           VALUES (gen_random_uuid(), %s, %s, 'cross-tenant probe of break-glass isolation', 'SEC-1', now(),
+                   now() + interval '1 hour') RETURNING id::text""",
+        (org_a, platform),
+    )[0][0]
+    try:
+        assert note not in {n["id"] for n in client.get("/api/v1/notifications", headers=b).json()["items"]}
+        assert client.post("/api/v1/notifications/read", headers=b, json={"ids": [note]}).json()["updated"] == 0
+        assert dead not in {d["seq"] for d in client.get("/api/v1/system/dead-letters", headers=b).json()}
+        for method, path in (
+            ("get", f"system/dead-letters/{dead}"),
+            ("post", f"system/dead-letters/{dead}/replay"),
+            ("post", f"system/dead-letters/{dead}/discard"),
+            ("post", f"break-glass-sessions/{glass}/end"),
+        ):
+            r = getattr(client, method)(f"/api/v1/{path}", headers=b)
+            assert r.status_code == 404, (path, r.status_code)
+        assert client.get("/api/v1/break-glass-sessions", headers=b).json() == []
+        assert glass in {s["id"] for s in client.get("/api/v1/break-glass-sessions", headers=a).json()}
+        # A session into A gives a platform admin nothing in B, and tenant users cannot use the header at all.
+        r = client.get("/api/v1/machines", headers={**a, "X-FP-Break-Glass": glass})
+        assert r.status_code == 403
+        usage_a = client.get("/api/v1/agent-runs/usage", headers=a).json()
+        usage_b = client.get("/api/v1/agent-runs/usage", headers=b).json()
+        runs_b = owner_exec(
+            database,
+            """SELECT count(*) FROM agent_runs r JOIN organizations o ON o.id = r.organization_id
+               WHERE o.slug = %s AND r.parent_run_id IS NULL AND r.queued_at >= %s""",
+            (B, usage_b["since"]),
+        )[0][0]
+        assert usage_b["totals"]["runs"] == runs_b
+        assert usage_a["budget"]["tokens_per_day"] > 0
+    finally:
+        owner_exec(database, "DELETE FROM notifications WHERE id = %s", (note,))
+        owner_exec(database, "DELETE FROM bus_messages WHERE seq = %s", (dead,))
+        owner_exec(database, "DELETE FROM break_glass_sessions WHERE id = %s", (glass,))

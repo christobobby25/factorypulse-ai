@@ -7,7 +7,7 @@ Status: **Implemented through M3** for §2.1–2.3, 2.5 and 2.7 (deviations are 
 | Topic | Convention |
 |---|---|
 | Base path | `/api/v1` |
-| Auth | `Authorization: Bearer <Entra access token>` (audience `api://factorypulse-api`). The org is derived from the user record, **never** from a request parameter. Platform admins switch org context explicitly (audited). |
+| Auth | `Authorization: Bearer <Entra access token>` (audience `api://factorypulse-api`). The org is derived from the user record, **never** from a request parameter. Platform admins switch org context explicitly (audited). As built (M9): only through a break-glass session, by sending `X-FP-Break-Glass: <session id>` (§2.8b) |
 | Content | `application/json`; timestamps RFC 3339 UTC; ids UUID |
 | Pagination | Cursor-based: `?limit=50&cursor=<opaque>` → `{ "items": [...], "next_cursor": "…" \| null }`. `limit` max 200. |
 | Filtering / search | Explicit typed query params (`status`, `factory_id`, `line_id`, `machine_id`, `from`, `to`, `severity`, `q` for text search on names/codes). No generic filter DSL. |
@@ -16,7 +16,7 @@ Status: **Implemented through M3** for §2.1–2.3, 2.5 and 2.7 (deviations are 
 | Tenant leakage | Resources outside the caller's tenant **or scope** return `404`. A `403` is returned only when the caller can see the resource but lacks the action. |
 | Concurrency | `ETag` on GET; `If-Match` required on PATCH/decision endpoints → `412` on mismatch |
 | Idempotency | `Idempotency-Key` header accepted on all POSTs, required on approval decisions and ERP integration endpoints; stored 24 h per (principal, key) |
-| Rate limiting | Per user and per org token buckets (see doc 07); `429` with `Retry-After` |
+| Rate limiting | As built (M9): token buckets per client IP (checked before authentication; probes exempt), per user (reads and writes separately) and per organization, in each API process; `429` problem with `Retry-After` (seconds). Agent runs: at most 2 new top-level runs per user per minute, counted in the database (exact across replicas); repeating an idempotent request is not a new run. Defaults and the reasoning: doc 07 §6 |
 | Live updates | Server-Sent Events: `GET /api/v1/stream?topics=machine_state,incidents,approvals,agent_runs,work_orders` (scoped and tenant-filtered server side; the server re-reads the tables every 2 s with a 5 s overlap and de-duplicates; a `reauth` event precedes token expiry). The web app reads it with `fetch` streaming so the token stays in the `Authorization` header |
 
 ## 2. Endpoints
@@ -27,7 +27,7 @@ Status: **Implemented through M3** for §2.1–2.3, 2.5 and 2.7 (deviations are 
 
 | Method & path | Perm | Notes |
 |---|---|---|
-| `GET /me` | — | Profile, org, role assignments, effective permission keys (for UI gating only) |
+| `GET /me` | — | Profile, org, role assignments, effective permission keys (for UI gating only). Under break-glass (M9): the target organization, no role assignments, the session's permissions and `break_glass {session_id, home_organization_id, expires_at}`; otherwise `break_glass` is null |
 | `GET /organizations` · `POST /organizations` | `organization:read/create` | Platform admin |
 | `GET/PATCH /organizations/current` | `organization:read/update` | Settings (budgets, approval limits) |
 | `GET /users` · `POST /users` · `GET/PATCH /users/{id}` | `user:*` | Invite by Entra UPN/object id |
@@ -109,11 +109,12 @@ As built (M5, M7): metrics are hourly rows written by the correlator's rollup ti
 
 | Method & path | Perm | Notes |
 |---|---|---|
-| `POST /agent-runs` `{agent_key?, question, context{incident_id?, machine_id?, line_id?}}` | `agent_run:execute` | Returns `202` + run id; the orchestrator picks specialists when `agent_key` is omitted |
+| `POST /agent-runs` `{agent_key?, question, context{incident_id?, machine_id?, line_id?}}` | `agent_run:execute` | Returns `202` + run id; the orchestrator picks specialists when `agent_key` is omitted. `429` beyond 2 new runs per user per minute (M9; also `POST /incidents/{id}/investigate`) |
 | `GET /agent-runs` · `GET /agent-runs/{id}` · `GET /agent-runs/{id}/steps` | `agent_run:read` | Full trace: model calls (metadata), tool calls, authz decisions, tokens, cost. As built (M6): runs carry `parent_run_id`; the list hides specialist child runs unless `include_children=true` or `agent_key` is given; the detail lists `children` (a handoff's child run each) |
 | `GET /agent-runs/{id}/events` | `agent_run:read` | *Not built: the shared `/stream` topic `agent_runs` covers live runs* |
 | `POST /agent-runs/{id}/cancel` | initiator, or `incident:update` at the run's scope | Sets a flag the worker checks between steps; a queued run is cancelled at once. Denials are audited as `agent_run:cancel` |
 | `GET /agent-definitions` | `agent_run:read` | Versions, models, toolsets |
+| `GET /agent-runs/usage?days` | `agent_run:read` (any scope) | As built (M9). `days` 1–90, default 7. Within the caller's scopes: totals (top-level runs, succeeded, failed, budget exceeded; tokens and cost including specialist child runs; per-run averages), a daily series, per agent (runs including children, tokens, cost, failures, p95 duration), tokens per model (model-call steps). `budget` (runs in the last hour vs `runs_per_hour`, tokens today vs `tokens_per_day`) only for organization-wide readers |
 | `GET /approvals?status&action_type&incident_id&agent_run_id&mine=pending_my_decision` | `approval_request:read` | As built (M6): `agent_run_id` also matches proposals of that run's specialist child runs |
 | `GET /approvals/{id}` | `approval_request:read` | Payload, justification, evidence links, agent run, decision history, `can_decide` + reason |
 | `POST /approvals` | `approval_request:create` | Generic; `payload` validated per `action_type` |
@@ -140,6 +141,30 @@ The Production Lines, Predictive Maintenance, Quality, Supply Chain and Inventor
 | `GET /healthz` · `GET /readyz` | none | Liveness and readiness probes (root path, not under `/api/v1`) |
 | `GET /system/health` | `system_monitoring:read` (organization scope) | Overall status and components (database, workers, queues, telemetry, agents: ok/degraded/down/idle); database round trip; worker heartbeats (up, stale after 90 s, or not seen); bus queue depth and dead letters for the caller's organization (Postgres bus; `null` on Service Bus, where Azure Monitor has them); telemetry freshness (machines reporting in the last 5 min); agent runs and failure rate over 24 h. Shared services appear by name only |
 | `GET /system/metrics/summary?hours` | `system_monitoring:read` | `hours` 1–168, default 24. Tenant totals (readings, anomalies, incidents, agent runs, tokens and cost, approvals, actions, audit events, denied requests) and an hourly series |
+| `GET /system/dead-letters?queue&limit` | `system_monitoring:read` | As built (M9). The organization's dead-lettered messages, newest first (Postgres bus; `409` on Service Bus, where Service Bus Explorer is the triage tool) |
+| `GET /system/dead-letters/{seq}` | `system_monitoring:read` | The CloudEvent envelope, key, attempts, last error, replay count, and `replayable` with a `replay_note` when another path must be used |
+| `POST /system/dead-letters/{seq}/replay` · `/discard` | `system_monitoring:execute` (org admin) | Replay: back to its queue with a fresh attempt budget (handlers are idempotent). Discard: kept for the record, never delivered. `action-execution` messages cannot be replayed (`409`: retry from the approval, which re-checks it). `404` once resolved or for another tenant's message. Audited as `dead_letter.replay` / `dead_letter.discard` |
+
+### 2.8a Notifications (as built, M9)
+
+In-app only (no email or push: zero cost). Written by the `notifications` consumer (doc 04) for: HIGH and CRITICAL incidents (to holders of `incident:update` at the incident's scope; again only when the severity rises), approval requests (to holders of the action's approve permission, minus the requester and initiator), final decisions (to the requester and initiator, minus the decider), executions and execution failures (to the requester, initiator and deciders), and break-glass sessions opened into the organization (to holders of `role_assignment:delete`). One row per user, event and kind, so redelivery writes nothing twice.
+
+| Method & path | Perm | Notes |
+|---|---|---|
+| `GET /notifications?unread&cursor&limit` | own only | Newest first: `{items[{id, kind, severity, title, body, link, resource_type, resource_id, created_at, read_at}], next_cursor, unread}` |
+| `POST /notifications/read` `{ids?}` | own only | Marks the given ids (or all when `ids` is omitted) read; returns `{updated, unread}`. Other users' ids are ignored |
+
+### 2.8b Break-glass (as built, M9)
+
+Read-only, time-boxed, audited access for a platform administrator to one customer organization. Procedure: [runbook](../runbooks/break-glass.md).
+
+| Method & path | Perm | Notes |
+|---|---|---|
+| `POST /platform/break-glass` `{organization_id, reason (20–1000), ticket, duration_minutes (15–240, default 60)}` | platform admin | `201`. Not the admin's own organization (`422`); the organization must be ACTIVE (`409`); one open session per admin and organization (`409`). Notifies the organization's admins; audited as `break_glass.start` in both organizations |
+| `GET /platform/break-glass` | platform admin | The caller's sessions (50 newest) |
+| `GET /break-glass-sessions` | `audit_event:read` | The organization's sessions, for its admins and auditors |
+| `POST /break-glass-sessions/{id}/end` | the platform admin who opened it (without the header), or `role_assignment:delete` in the organization | `409` if already ended. Audited as `break_glass.end` |
+| *any endpoint* with `X-FP-Break-Glass: <session id>` | platform admin who opened the session | The request runs inside the session's organization with the **Auditor** role at organization scope (writes are `403`). `403` for anyone else or once the session has ended or expired; `422` for a malformed id. Each request is audited as `break_glass.access` (method and path) in the organization's chain, in its own transaction |
 
 ### 2.9 MCP server (as built, M6)
 
@@ -147,7 +172,7 @@ The Production Lines, Predictive Maintenance, Quality, Supply Chain and Inventor
 
 * **Auth:** `Authorization: Bearer <token>` with the API's audience (and `access_as_user` scope when `FP_MCP_REQUIRED_SCOPE` is set); dev tokens locally. The token's `oid` resolves to the user's principal, as on the REST API.
 * **Tools** (all read-only, `readOnlyHint`): `list_incidents`, `get_incident`, `get_machine_status`, `get_machine_anomalies`, `get_machine_history`, `get_maintenance_history`, `get_factory_metrics`, `compare_lines`, `get_defect_pareto`, `get_inventory_at_risk`, `get_supplier_status`, `search_knowledge`. Input schemas are the agents' argument models.
-* **Errors:** a tool result with `isError: true` and `{"error": code}`, where code is one of `unknown_tool`, `not_authenticated`, `not_authorized` (audited as `mcp_tool`), `invalid_arguments`, `not_found` (other tenants and out-of-scope ids alike), `rejected` or `timeout`.
+* **Errors:** a tool result with `isError: true` and `{"error": code}`, where code is one of `unknown_tool`, `not_authenticated`, `not_authorized` (audited as `mcp_tool`), `invalid_arguments`, `not_found` (other tenants and out-of-scope ids alike), `rejected`, `timeout` or (M9) `rate_limited` with `retry_after_s` (per-user tool-call limit).
 * **Untrusted text** is wrapped as `{"untrusted_text": …}` and screened by Prompt Shields; flagged text is quarantined, as for agents.
 
 ## 3. Example: approval decision

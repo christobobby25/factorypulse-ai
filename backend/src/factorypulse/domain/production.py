@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from factorypulse.bus.postgres import publish
 from factorypulse.core.errors import ConflictError, NotFoundError, PreconditionFailedError, ValidationProblem
 from factorypulse.db.models import ProductionBatch, ProductionLine, ProductionMetric, ProductionOrder
 from factorypulse.domain import audit
@@ -29,6 +30,9 @@ from factorypulse.domain.common import require, scope_filter
 from factorypulse.domain.context import Ctx
 from factorypulse.domain.maintenance import next_number
 from factorypulse.domain.operations import Page, keyset_page, newest_first
+from factorypulse.events.models import BusinessSignal, CloudEvent
+
+SOURCE = "/factorypulse/api/production"
 
 OrderStatus = Literal["PLANNED", "RELEASED", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELLED"]
 ORDER_TRANSITIONS: dict[str, set[str]] = {
@@ -137,6 +141,35 @@ class MetricSummaryOut(BaseModel):
 # ------------------------------------------------------------------ orders
 
 
+async def order_signal(session: AsyncSession, order: ProductionOrder, at: datetime | None = None) -> None:
+    """Tell the correlator's schedule rule that an order progressed or changed (M9). Keyed by line, so a line's
+    signals are evaluated in order."""
+    factory_id = await session.scalar(
+        text("""SELECT d.factory_id FROM production_lines l JOIN departments d ON d.id = l.department_id
+                WHERE l.id = :l"""),
+        {"l": order.line_id},
+    )
+    await publish(
+        session,
+        "business-events",
+        CloudEvent.wrap(
+            BusinessSignal(
+                kind="PRODUCTION_ORDER",
+                entity_id=order.id,
+                factory_id=factory_id,
+                line_id=order.line_id,
+                occurred_at=at or datetime.now(UTC),
+            ),
+            type="com.factorypulse.business.signal.v1",
+            source=SOURCE,
+            orgid=order.organization_id,
+            factoryid=factory_id,
+            subject=f"production-orders/{order.id}",
+        ),
+        key=f"line:{order.line_id}",
+    )
+
+
 async def _order(ctx: Ctx, order_id: uuid.UUID, *, for_update: bool = False) -> ProductionOrder:
     stmt = select(ProductionOrder).where(ProductionOrder.id == order_id)
     if for_update:
@@ -221,6 +254,7 @@ async def update_order(ctx: Ctx, order_id: uuid.UUID, data: ProductionOrderUpdat
     order.updated_at = datetime.now(UTC)
     await ctx.session.flush()
     await audit.record(ctx, "production_order.update", "production_order", order.id, details=changes)
+    await order_signal(ctx.session, order)
     return order
 
 
@@ -303,6 +337,7 @@ async def execute_schedule_change(session: AsyncSession, req: Any, payload: Any)
             "details": json.dumps({"before": before, "after": after, "approval_request_id": str(req.id)}),
         },
     )
+    await order_signal(session, order)
     return {"type": "production_order", "id": str(order.id), "number": order.order_number}
 
 

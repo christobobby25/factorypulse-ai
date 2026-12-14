@@ -6,6 +6,7 @@ import type { AuditEvent, ChainVerification, MetricsSummary, Role, Scenario, Sim
 import { useSession } from "../auth";
 import { FactorySelect, Kpi, label, money, num, Pager, pct, QueryState, TrendChart, useFactories, usePagedList } from "../components/data";
 import { Badge, Card, Empty, JsonBlock, PageHeader, Time } from "../components/ui";
+import { BreakGlassSessionsCard, DeadLettersCard } from "./Hardening";
 
 // ---------------------------------------------------------------- RBAC
 
@@ -85,6 +86,7 @@ export function AuditPage() {
         ? <div className="state ok" role="status" data-testid="chain-result">Chain intact: every event's hash matches its contents and its predecessor.</div>
         : <div className="state error" role="alert" data-testid="chain-result">Chain broken at event #{verify.data.first_invalid_event_id}: it or an earlier event was altered.</div>)}
       {verify.error && <div className="state error" role="alert">{errorMessage(verify.error)}</div>}
+      <BreakGlassSessionsCard />
       <div className="filters">
         <label>Action<input value={action} onChange={(e) => setAction(e.target.value.trim())} placeholder="approval.* or exact" /></label>
         <label>Outcome
@@ -104,7 +106,7 @@ export function AuditPage() {
         <QueryState query={events.query}>
           {events.items.length === 0 ? <Empty>No events match.</Empty> : (
             <div className="table-wrap">
-              <table>
+              <table data-testid="audit-events">
                 <thead><tr><th>#</th><th>When</th><th>Actor</th><th>Action</th><th>Resource</th><th>Outcome</th><th /></tr></thead>
                 <tbody>
                   {events.items.map((e) => (
@@ -386,17 +388,8 @@ export function SystemPage() {
                   </table>
                 )}
               </Card>
-              <Card title="Dead letters" actions={<span className="muted small">replay and triage: M9</span>}>
-                {h.dead_letters.length === 0 ? <Empty>None.</Empty> : (
-                  <table>
-                    <thead><tr><th>Queue</th><th>Type</th><th className="num-cell">Tries</th><th>Error</th><th>When</th></tr></thead>
-                    <tbody>{h.dead_letters.map((d) => (
-                      <tr key={d.seq}><td className="mono">{d.queue}</td><td className="mono small">{d.type}</td><td className="num-cell">{d.attempts}</td><td className="small">{d.last_error ?? "—"}</td><td><Time iso={d.created_at} /></td></tr>
-                    ))}</tbody>
-                  </table>
-                )}
-              </Card>
             </div>
+            <DeadLettersCard serviceBus={h.queues === null} />
           </>
         )}
       </QueryState>

@@ -43,7 +43,7 @@ h3 { font-size: 0.92rem; margin: 0 0 0.4rem; }
 
 /* ---------- layout ---------- */
 .shell { display: grid; grid-template-columns: 228px 1fr; min-height: 100vh; }
-.sidebar { background: var(--side); color: var(--side-text); padding: 1rem 0.75rem; display: flex; flex-direction: column; gap: 1.25rem; position: sticky; top: 0; height: 100vh; }
+.sidebar { background: var(--side); color: var(--side-text); padding: 1rem 0.75rem; display: flex; flex-direction: column; gap: 1.25rem; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: 0.55rem; color: #fff; font-weight: 650; font-size: 1.02rem; padding: 0 0.5rem; }
 .brand img { width: 26px; height: 26px; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
@@ -259,3 +259,17 @@ tr.selected td, th.selected, td.selected { background: #ecfdf5; }
 .banner.status-down { border-left-color: var(--critical); background: var(--critical-bg); }
 .banner.status-idle { border-left-color: #94a3b8; }
 .kv dd { overflow-wrap: anywhere; }
+
+/* M9: notifications, budgets, break-glass */
+.bell { position: relative; }
+.bell .count { background: var(--critical); color: #fff; border-radius: 999px; font-size: 0.72rem; font-weight: 700; padding: 0 0.45rem; margin-left: 0.25rem; }
+.bell-panel { position: absolute; right: 0; top: calc(100% + 0.4rem); width: min(26rem, 90vw); max-height: 70vh; overflow-y: auto; z-index: 20; box-shadow: 0 10px 30px rgb(15 23 42 / 0.18); }
+.bell-list { list-style: none; margin: 0; padding: 0; }
+.bell-list li + li { border-top: 1px solid var(--border); }
+.bell-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 0.2rem; width: 100%; text-align: left; background: none; border: 0; padding: 0.6rem 0.25rem; cursor: pointer; color: inherit; font: inherit; }
+.bell-list button:hover, .bell-list button:focus-visible { background: var(--surface-2); }
+.bell-list .unread .bell-title { font-weight: 600; }
+.bell-list .read { opacity: 0.75; }
+.progress span.tone-ok { background: #22c55e; } .progress span.tone-warn { background: #eab308; } .progress span.tone-critical { background: #ef4444; }
+.banner.break-glass { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; border-left-color: var(--critical); background: var(--critical-bg); color: var(--critical); }
+.banner.break-glass .actions { margin-left: auto; display: flex; gap: 0.4rem; }

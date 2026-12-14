@@ -12,6 +12,13 @@ deterministic stream of feed events (``POST /integrations/erp/events`` payloads)
   listing the item as HIGH or CRITICAL.
 * ``material_shortage``: a large issue drains another item to 1.5 days of cover, before any delivery is due.
   Expected: a SUPPLY incident at that factory listing the item as CRITICAL.
+* ``schedule_slip`` (M9): one line's hourly batches drop to about a fifth of the pace its order was planned at,
+  so the orders queued on it would finish long after they are due. Expected: a PRODUCTION incident on that line
+  naming its orders at risk (which ones depends on their due dates: often the order released after the one in
+  progress, which inherits the whole delay).
+
+The baseline also completes one batch per hour on every line's order in progress, at the planned pace, so the
+schedule rule is tested for false positives on healthy lines.
 
 ``evaluate`` runs the stream in process (the integration domain service as the tenant's ``erp_integration``
 identity, then the correlator's business rules after each 10-minute tick) and scores recall, precision and
@@ -35,12 +42,14 @@ TICK = timedelta(minutes=10)
 BASELINE_DEFECT_RATE = 0.01
 SPIKE_DEFECT_RATE = (0.24, 0.32)
 SAMPLE = 80
+SLIP_PACE = (0.15, 0.25)  # share of the planned pace on the slipping line
 
 
 class BusinessKind(StrEnum):
     PRODUCTION_DEFECTS = "production_defects"
     SUPPLIER_DISRUPTION = "supplier_disruption"
     MATERIAL_SHORTAGE = "material_shortage"
+    SCHEDULE_SLIP = "schedule_slip"
 
 
 BUSINESS_PRESETS: dict[str, list[BusinessKind]] = {
@@ -48,6 +57,7 @@ BUSINESS_PRESETS: dict[str, list[BusinessKind]] = {
     "production_defects": [BusinessKind.PRODUCTION_DEFECTS],
     "supplier_disruption": [BusinessKind.SUPPLIER_DISRUPTION],
     "material_shortage": [BusinessKind.MATERIAL_SHORTAGE],
+    "schedule_slip": [BusinessKind.SCHEDULE_SLIP],
     "business_mixed": list(BusinessKind),
 }
 
@@ -66,10 +76,10 @@ class FeedEvent:
 @dataclass(frozen=True)
 class BusinessLabel:
     kind: str
-    category: str  # QUALITY | SUPPLY
+    category: str  # QUALITY | SUPPLY | PRODUCTION
     factory_id: uuid.UUID
     line_id: uuid.UUID | None
-    entity: str  # lot number (QUALITY) or SKU (SUPPLY) the incident must name
+    entity: str  # lot number (QUALITY), SKU (SUPPLY) or order number (PRODUCTION) the incident must name
     onset: datetime
     supplier_code: str | None = None
 
@@ -98,6 +108,9 @@ class LineInfo:
     lot_number: str
     supplier_code: str
     asset_tags: list[str]
+    line_code: str = ""
+    order_number: str = ""  # the order in progress
+    pace_per_hour: float = 0.0  # its planned quantity over its planned duration
 
 
 @dataclass(frozen=True)
@@ -134,7 +147,9 @@ def load_world(conn: Connection, org_slug: str) -> World:
     rows = conn.execute(
         text("""
         SELECT DISTINCT ON (l.id) l.id, f.id AS factory_id, f.code AS factory_code, b.batch_number,
-               i.sku, ml.lot_number, s.code AS supplier_code
+               i.sku, ml.lot_number, s.code AS supplier_code, l.code AS line_code, o.order_number,
+               o.quantity_planned / greatest(extract(epoch FROM o.planned_end - o.planned_start) / 3600, 1)
+                 AS pace_per_hour
         FROM production_lines l
         JOIN departments d ON d.id = l.department_id JOIN factories f ON f.id = d.factory_id
         JOIN production_orders o ON o.line_id = l.id AND o.status = 'IN_PROGRESS'
@@ -158,7 +173,19 @@ def load_world(conn: Connection, org_slug: str) -> World:
             ).scalars()
         )
         lines.append(
-            LineInfo(r.id, r.factory_id, r.factory_code, r.batch_number, r.sku, r.lot_number, r.supplier_code, tags)
+            LineInfo(
+                r.id,
+                r.factory_id,
+                r.factory_code,
+                r.batch_number,
+                r.sku,
+                r.lot_number,
+                r.supplier_code,
+                tags,
+                r.line_code,
+                r.order_number,
+                float(r.pace_per_hour),
+            )
         )
     items = [
         ItemInfo(
@@ -217,6 +244,10 @@ def generate(
         disrupted = rng.choice([i for i in consumable if i.open_po])
     if BusinessKind.MATERIAL_SHORTAGE in kinds:
         shortage = rng.choice([i for i in consumable if i is not disrupted and i.sku != getattr(disrupted, "sku", "")])
+    slow_line = None
+    if BusinessKind.SCHEDULE_SLIP in kinds:
+        slow_line = rng.choice([ln for ln in world.lines if ln is not spike_line])
+    batch_no = iter(range(1, 10_000))
 
     # Baseline: hourly inspections per line and hourly issues per consumed item.
     t = start
@@ -226,6 +257,28 @@ def generate(
                 continue  # replaced by the spike below
             bad = sum(rng.random() < BASELINE_DEFECT_RATE for _ in range(SAMPLE))
             add(t + timedelta(minutes=5), "MES", _inspection(line, t + timedelta(minutes=5), bad, rng, spike=False))
+            # One batch an hour on the order in progress: at the planned pace, or slower on the slipping line.
+            pace = line.pace_per_hour
+            if line is slow_line and onset <= t:
+                pace *= rng.uniform(*SLIP_PACE)
+            else:
+                pace *= rng.uniform(0.97, 1.05)
+            produced = max(round(pace), 0)
+            add(
+                t + timedelta(hours=1),
+                "MES",
+                {
+                    "type": "batch.completed",
+                    "factory_code": line.factory_code,
+                    "line_code": line.line_code,
+                    "order_number": line.order_number,
+                    "batch_number": f"{run}-B{next(batch_no):04d}",
+                    "started_at": t.isoformat(),
+                    "ended_at": (t + timedelta(hours=1)).isoformat(),
+                    "units_produced": produced,
+                    "units_scrapped": min(rng.randint(0, 2), produced),
+                },
+            )
         for item in consumable:
             if item is shortage and t >= onset + timedelta(hours=1):
                 continue
@@ -334,6 +387,17 @@ def generate(
         labels.append(
             BusinessLabel(BusinessKind.MATERIAL_SHORTAGE.value, "SUPPLY", shortage.factory_id, None, shortage.sku, at)
         )
+    if slow_line is not None:
+        labels.append(
+            BusinessLabel(
+                BusinessKind.SCHEDULE_SLIP.value,
+                "PRODUCTION",
+                slow_line.factory_id,
+                slow_line.id,
+                slow_line.order_number,
+                onset,
+            )
+        )
     events.sort(key=lambda e: (e.at, e.event_id))
     return events, labels
 
@@ -435,6 +499,8 @@ def matches(label: BusinessLabel, incident: dict[str, Any]) -> bool:
     if label.category == "QUALITY":
         lot = details.get("top_lot") or {}
         return incident["line_id"] == label.line_id and lot.get("lot_number") == label.entity
+    if label.category == "PRODUCTION":  # entity = the order in progress; any order of the line may be the late one
+        return incident["line_id"] == label.line_id and bool(details.get("orders"))
     return any(
         i.get("sku") == label.entity and i.get("severity") in ("HIGH", "CRITICAL") for i in details.get("items", [])
     )
@@ -472,10 +538,11 @@ def default_start(hours: int, now: datetime | None = None) -> datetime:
 async def evaluate(settings: Any, world: World, events: list[FeedEvent], labels: list[BusinessLabel]) -> BusinessResult:
     """Feed ``events`` tick by tick through the integration service, then the business rules; score the result."""
     from factorypulse.bus.postgres import PgConsumer
-    from factorypulse.core.db import Database, make_sync_engine
+    from factorypulse.core.db import Database, make_sync_engine, set_tenant_context
     from factorypulse.core.errors import ProblemError
     from factorypulse.domain.context import Ctx, load_principal
     from factorypulse.domain.integrations import IntegrationEventIn, ingest
+    from factorypulse.domain.production import rollup_hours, rollup_periods
     from factorypulse.incidents import business as rules
     from factorypulse.stream.runner import worker_sessionmaker
 
@@ -509,6 +576,16 @@ async def evaluate(settings: Any, world: World, events: list[FeedEvent], labels:
                     result.detected[i] = batch[-1].at
         result.incidents = found
         result.false_positives = [i for i in result.incidents if not covers(labels, i)]
+        if events:  # the correlator's OEE rollup timer, as it would have run: agents read these metrics
+            async with worker() as session, session.begin():
+                await set_tenant_context(session, org_id=world.org_id, actor_type="SYSTEM")
+                start = events[0].at.replace(minute=0, second=0, microsecond=0)
+                end = events[-1].at + timedelta(hours=1)
+                await rollup_hours(session, world.org_id, start, end)
+                # Periods up to the current hour, as the live timer leaves them: a period cut at ``end`` would
+                # hold only part of its hours.
+                now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+                await rollup_periods(session, world.org_id, start, max(end, now))
         return result
     finally:
         await db.dispose()

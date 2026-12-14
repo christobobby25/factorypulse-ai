@@ -57,6 +57,7 @@ from factorypulse.core.errors import (
 )
 from factorypulse.core.ids import uuid7
 from factorypulse.core.logging import configure_logging
+from factorypulse.core.ratelimit import Limit, RateLimiter
 from factorypulse.domain import audit
 from factorypulse.domain.context import Ctx, load_principal
 
@@ -139,6 +140,10 @@ class McpTools:
     def __init__(self, db: Database, shield: PromptShield) -> None:
         self.db = db
         self.shield = shield
+        # Tool calls per user, as the API's user read bucket (doc 07 §6): an external agent loops faster than a person.
+        settings = db.settings
+        self.limit = Limit.per_second(settings.rate_limit_user_read_rps, settings.rate_limit_burst_factor)
+        self.limiter = RateLimiter("mcp") if settings.rate_limit_enabled else None
 
     async def list_tools(self, oid: str | None) -> list[types.Tool]:
         if oid is None:
@@ -180,6 +185,11 @@ class McpTools:
             return {"error": "unknown_tool"}, True
         if oid is None:
             return {"error": "not_authenticated"}, True
+        if self.limiter is not None:
+            wait = self.limiter.take(oid, self.limit)
+            if wait is not None:
+                telemetry.rate_limited.add(1, {"limiter": "mcp"})
+                return {"error": "rate_limited", "retry_after_s": round(wait, 1)}, True
         try:
             async with self.db.sessionmaker() as session, session.begin():
                 principal = await load_principal(session, _uuid(oid))

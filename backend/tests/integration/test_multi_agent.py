@@ -66,7 +66,7 @@ def test_every_serious_business_incident_is_investigated(
         assert run["agent_key"] == "orchestrator" and run["trigger"] == "INCIDENT"
         assert run["status"] == "SUCCEEDED", run["error"]
         assert run["children"] and all(c["status"] == "SUCCEEDED" for c in run["children"])
-        expected = {"QUALITY": "quality", "SUPPLY": "supply_chain"}[inc["category"]]
+        expected = {"QUALITY": "quality", "SUPPLY": "supply_chain", "PRODUCTION": "production"}[inc["category"]]
         assert run["output"]["findings"]["specialists_consulted"][0] == expected
 
 

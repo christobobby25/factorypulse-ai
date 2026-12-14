@@ -125,9 +125,9 @@ M2 implemented `anomalies` → `correlator`, `incidents` and `agent-tasks`. M3 a
 |---|---|---|
 | `agent-tasks` | queue | correlator (HIGH/CRITICAL incidents, one per 15-min bucket), api (`POST /agent-runs`, `/incidents/{id}/investigate`) → agent-worker |
 | `action-execution` | queue | api (outbox, in the same transaction as the APPROVED decision) → action-executor. Key = `approval_request_id`; after max deliveries the dead-letter hook marks the request `EXECUTION_FAILED` |
-| `approval-events` | topic | api, executor, `fp-demo` → *no subscribers yet* (notifications and agent feedback: M6) |
+| `approval-events` | topic | api, executor, `fp-demo` → *no subscribers yet* (M9: `notifications`; agent feedback not built) |
 | `agent-events` | topic | agent-worker (`agent.run.completed.v1`) → *no subscribers yet* |
-| `action-events` | topic | action-executor (`action.executed.v1`) → *no subscribers yet* |
+| `action-events` | topic | action-executor (`action.executed.v1`) → *no subscribers yet* (M9: `notifications`) |
 
 M5 adds the business side:
 
@@ -136,6 +136,17 @@ M5 adds the business side:
 | `business-events` | topic (sub `business-rules`) | api and executor (outbox, in the same transaction as the change): `business.signal.v1` when an inspection is recorded, a supplier's status changes, stock moves or a purchase order is created/changes → correlator's business rules. Key = `factory:<id>` (or `supplier:<id>`), so one factory's signals are evaluated in order |
 
 `com.factorypulse.business.signal.v1` (`BusinessSignal`): `kind` (`QUALITY_INSPECTION`, `SUPPLIER_STATUS`, `INVENTORY`, `PURCHASE_ORDER`), `entity_id`, `factory_id?`, `line_id?`, `occurred_at`. It carries no business data: the rules re-read the current state under the tenant's RLS context. The TTL is 1 d rather than the 7 d sketched above, and there is no `notifications` subscription yet (notifications moved to M9 with the alerting work).
+
+M9 adds notifications, a production signal and dead-letter triage:
+
+| Entity | Kind | Publishers → consumers (M9) |
+|---|---|---|
+| `notifications` | queue (sessions; 5 deliveries; 7 d TTL) | fed by subscriptions named `notifications` on `incidents`, `approval-events` and `action-events` (Service Bus `forward_to` the queue; locally `TOPICS` fan-out) → the `notifications` consumer in the correlator worker, which writes in-app notifications (doc 05 §2.8a). Not on `business-events` as first sketched: business findings become incidents, and those notify |
+| `business-events` | topic | adds `business.signal.v1` with `kind = PRODUCTION_ORDER`, published when an order is updated, when an approved schedule change moves it, and when an ERP/MES `batch.completed` arrives (key `line:<id>`) → the schedule-adherence rule (PRODUCTION incidents, doc 06) |
+
+`BusinessSignal.kind` now also takes `PRODUCTION_ORDER` (schema `schemas/business.signal.v1.json`, regenerated).
+
+**Dead letters (M9).** The plan above put DLQ handling in a Functions trigger. As built: on the Postgres bus, dead letters stay in `bus_messages` (`status = DEAD`) and an org admin triages them on *System monitoring*: inspect the envelope, **replay** (back to `PENDING` with a fresh attempt budget, `replay_count` + 1) or **discard** (`DISCARDED`, kept for the record). Both are audited (`dead_letter.*`). `action-execution` dead letters are not replayed there, because the approval's retry re-checks the approval first. On Service Bus, triage is Service Bus Explorer, and the metric alert on `DeadletteredMessages` (servicebus module) raises it. There is no `dead_letter_events` table and no Functions trigger.
 
 The web app's live updates do not use the bus: `GET /api/v1/stream` (SSE) polls the scoped tables (doc 05 §1), so every row a user sees has passed RLS and scope checks. A Service Bus adapter behind the same interface is deferred to M4, with the Terraform.
 

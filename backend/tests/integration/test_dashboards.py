@@ -26,20 +26,22 @@ SECTIONS = {
     "agents": "agent_run:read",
 }
 
+CLEAR_HISTORY = (
+    "DELETE FROM production_metrics WHERE period_start >= now() - interval '5 days' OR granularity <> 'HOUR'"
+)
+
 
 @pytest.fixture(scope="module")
 def history(database: dict[str, str], seeded: dict[str, Any]) -> Iterator[dict[str, int]]:
-    """Four days of synthetic hourly history; removed afterwards so later tests see the plain seed."""
+    """Four days of synthetic hourly history; removed afterwards so later tests see the plain seed. Live HOUR rows
+    left by earlier tests (the business simulator's rollup) are cleared first, so every period starts whole."""
+    owner_exec(database, CLEAR_HISTORY)
     engine = create_engine(database["owner"])
     with engine.begin() as conn:
         counts = seed_history(conn, days=4, seed=42)
     engine.dispose()
     yield counts
-    owner_exec(
-        database,
-        "DELETE FROM production_metrics WHERE period_start >= now() - interval '5 days' "
-        "AND period_start < date_trunc('hour', now()) - interval '3 hours' OR granularity <> 'HOUR'",
-    )
+    owner_exec(database, CLEAR_HISTORY)
 
 
 def _summary(client: Any, h: dict[str, str], **params: Any) -> dict[str, Any]:

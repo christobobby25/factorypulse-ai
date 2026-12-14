@@ -204,11 +204,12 @@ class ActionExecuted(BaseModel):
 
 class BusinessSignal(BaseModel):
     """``com.factorypulse.business.signal.v1`` on ``business-events``: a business fact changed (an inspection was
-    recorded, a supplier's status or a stock level changed). The correlator's business rules re-evaluate the
-    affected factory, or every factory the supplier serves when ``factory_id`` is absent (M5)."""
+    recorded, a supplier's status or a stock level changed, a batch completed or an order changed). The correlator's
+    business rules re-evaluate the affected factory or line, or every factory the supplier serves when
+    ``factory_id`` is absent (M5; ``PRODUCTION_ORDER`` since M9)."""
 
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["QUALITY_INSPECTION", "SUPPLIER_STATUS", "INVENTORY", "PURCHASE_ORDER"]
+    kind: Literal["QUALITY_INSPECTION", "SUPPLIER_STATUS", "INVENTORY", "PURCHASE_ORDER", "PRODUCTION_ORDER"]
     entity_id: uuid.UUID
     factory_id: uuid.UUID | None = None
     line_id: uuid.UUID | None = None

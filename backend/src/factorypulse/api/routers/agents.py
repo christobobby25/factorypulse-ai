@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from factorypulse.api.deps import CtxDep
 from factorypulse.domain import agent_runs as svc
+from factorypulse.domain import agent_usage as usage_svc
 from factorypulse.domain.agent_runs import (
     AgentDefinitionOut,
     AgentRunCreate,
@@ -15,6 +16,7 @@ from factorypulse.domain.agent_runs import (
     AgentRunOut,
     AgentStepOut,
 )
+from factorypulse.domain.agent_usage import AgentUsage
 
 router = APIRouter(tags=["agents"])
 Limit = Annotated[int, Query(ge=1, le=200)]
@@ -42,6 +44,12 @@ async def investigate_incident(ctx: CtxDep, incident_id: uuid.UUID, response: Re
     run = await svc.investigate_incident(ctx, incident_id)
     response.headers["Location"] = f"/api/v1/agent-runs/{run.id}"
     return run
+
+
+@router.get("/agent-runs/usage", response_model=AgentUsage)
+async def agent_usage(ctx: CtxDep, days: Annotated[int, Query(ge=1, le=90)] = 7) -> Any:
+    """Tokens, cost and runs over the last ``days`` (by day, agent and model), and the organization's budgets."""
+    return await usage_svc.usage(ctx, days)
 
 
 @router.get("/agent-runs", response_model=AgentRunPage)

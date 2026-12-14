@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +15,15 @@ from factorypulse.core.errors import UnauthorizedError
 from factorypulse.db.models import RoleAssignment, User
 
 
+@dataclass(frozen=True)
+class BreakGlass:
+    """Set on a context acting under a break-glass session (M9): where the platform admin came from."""
+
+    session_id: uuid.UUID
+    home_org_id: uuid.UUID
+    expires_at: datetime
+
+
 @dataclass
 class Ctx:
     db: Database
@@ -21,6 +31,7 @@ class Ctx:
     principal: Principal
     request_id: str | None = None
     trace_id: str | None = None
+    break_glass: BreakGlass | None = None
 
     @property
     def org_id(self) -> uuid.UUID:

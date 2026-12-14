@@ -93,26 +93,37 @@ PostgreSQL local auth (passwords) is **disabled** in all environments. Workloads
 * OpenTelemetry SDK in every Python service, all sending to one App Insights per env (`azure-monitor-opentelemetry-exporter`, Entra auth). Locally the same spans go over OTLP to the .NET Aspire dashboard (`docker compose` service `otel`, UI on http://localhost:18888). Browser telemetry is not built yet.
 * `traceparent` is propagated through HTTP, Event Hubs application properties and Service Bus message properties, so one trace links reading → anomaly → incident → agent run → approval → execution.
 * Structured JSON logs with `trace_id`, `org_id`, `service`, `version`; **no PII or prompt text** in logs by default (prompt capture is an opt-in debug flag, redacted).
-* Custom metrics. Built at M4: `fp.detection.latency_ms` (event ts → anomaly published), `fp.anomalies.detected`, `fp.agent.runs{status}`, `fp.agent.run.duration_ms`, `fp.agent.tokens`, `fp.agent.cost_usd`, `fp.bus.messages`, `fp.actions.executed`. Planned: `fp.telemetry.events_in`, `fp.stream.lag_seconds`, `fp.approval.time_to_decision_s`, `fp.api.authz_denied`.
-* Azure Monitor **Workbooks** (Terraform-managed JSON): Streaming throughput & latency; Agent operations (runs, failures, tokens, cost); API latency & errors; Database performance (Flexible Server metrics + Query Store); Service Bus depth & DLQ.
-* Alerts: stream lag > 60 s, DLQ > 0, agent failure rate > 10 % over 15 min, API 5xx > 2 %, Postgres CPU > 80 %, budget thresholds.
+* Custom metrics. Built at M4: `fp.detection.latency_ms` (event ts → anomaly published), `fp.anomalies.detected`, `fp.agent.runs{status}`, `fp.agent.run.duration_ms`, `fp.agent.tokens`, `fp.agent.cost_usd`, `fp.bus.messages`, `fp.actions.executed`. Added at M9: `fp.api.rate_limited{limiter}`, `fp.api.authz_denied{permission}`, `fp.approval.time_to_decision_s{action_type}`, `fp.notifications{kind}`, `fp.bus.dead_letters.resolved{action,queue}`, `fp.security.break_glass{event}`. Not built: `fp.telemetry.events_in` and `fp.stream.lag_seconds` (Event Hubs' own metrics and `fp.detection.latency_ms` cover them).
+* Azure Monitor **Workbooks** (Terraform-managed JSON). As built (M9, `infra/modules/observability`, `azurerm_application_insights_workbook` with a `jsonencode`d KQL tile list): **streaming** (detection latency p50/p95, anomalies by type, bus messages by queue and outcome, dead letters resolved), **agents, tokens and cost** (runs by agent and status, tokens by model, daily cost, run duration p95, approval time to decision), **API and security** (requests and 5xx, p95 latency by route, 429s by limiter, 403s by permission, break-glass events, notifications). Database and Service Bus views use the resources' built-in Insights blades instead of custom workbooks. In the app itself, the **AI usage** page (`GET /agent-runs/usage`) and **System monitoring** show the same token, cost, queue and dead-letter figures per tenant.
+* Alerts. Log alerts (scheduled queries over App Insights, every 5 min over 15 min): `agent-failure-rate` > 10 %, `api-5xx` > 2 %, `stream-lag` (detection p95 > 60 s), and from M9 `break-glass` (severity 1, any session opened), `agent-budget` (≥ 3 runs stopped by budget), `rate-limited` (> 500 429s), `authz-denied` (> 100 403s). Metric alerts sit with their resources: Service Bus `DeadletteredMessages` > 0 (servicebus module) and Postgres CPU > 80 % (postgres module). All route to the `ops` action group.
 
 ## 6. API throttling
 
-* Edge: Container Apps has no native rate limiting, so it is done in the app: `api` uses a token-bucket middleware keyed by `user_id` and `org_id` (Redis is avoided in v1; buckets live in Postgres via an `UNLOGGED` table, or in process per replica with conservative limits; revisited in M9). Defaults: 20 req/s per user and 200 req/s per org for reads; 2 agent runs/min per user.
+* Edge: Container Apps has no native rate limiting, so it is done in the app. **Decided at M9: in-process token buckets per replica**, not Postgres or Redis. A database round trip per request would cost more than the protection is worth at this scale, and Redis is a paid service. Buckets (`core/ratelimit.py`), each with a burst of 2 × the rate:
+
+  | Bucket | Key | Default | Where checked |
+  |---|---|---|---|
+  | IP | client address (right-most `X-Forwarded-For` entry when `FP_RATE_LIMIT_TRUST_FORWARDED=true`, set behind nginx and the Container Apps ingress) | 50 req/s | first middleware, before authentication; `/healthz` and `/readyz` exempt |
+  | user, reads | token `oid` | 20 req/s | before any database work |
+  | user, writes | token `oid` | 5 req/s | before any database work |
+  | organization | org id | 200 req/s | after the principal loads |
+  | agent runs | user | 2 new top-level runs per minute | in the database under an advisory lock, so **exact across replicas** |
+  | MCP tool calls | user | as user reads | in `fp-mcp`; returns a `rate_limited` tool error |
+
+  Refusals are `429` problems with `Retry-After` and are counted (`fp.api.rate_limited`). The limitation: with *n* API replicas a client can reach *n* × a per-replica limit. Settings are `FP_RATE_LIMIT_*`; tests turn limiting off except in `test_hardening.py`.
 * Agent and model level: per-org run and token budgets (doc 06). Foundry deployment TPM quotas act as the outer limit.
-* Prod option: Azure API Management (Consumption tier) or Front Door WAF rate rules in front of `api` and `mcp`, decided at M9 based on cost.
+* Prod option (not deployed, ADR-0007): Front Door Standard with WAF rate-limit rules in front of `web`, `api` and `mcp` makes the edge limit global. Chosen over API Management Consumption, which adds per-call cost and latency for little else this design needs.
 
 ## 7. CI/CD (GitHub Actions)
 
 | Workflow | Trigger | Jobs |
 |---|---|---|
 | `ci.yml` | PR, push to main | ruff, mypy (strict on `factorypulse`), pytest unit; ESLint, `tsc --noEmit`, Vitest; integration tests with docker compose (Postgres, Event Hubs + Service Bus emulators, Kustainer); migration up/down; RLS coverage; security tests; OpenAPI / JSON Schema drift check |
-| `security.yml` (planned, M9) | PR, nightly | CodeQL (Python, TS), `pip-audit`, `npm audit`, Trivy image scan, gitleaks, Checkov/tfsec on `infra/` |
+| `security.yml` ✅ (M9) | PR, push to main, weekly (Mondays) | CodeQL `security-extended` (Python, TypeScript, Actions); `pip-audit --strict` on the locked runtime dependencies; `npm audit --audit-level=high`; gitleaks on the full history (CLI image); Trivy filesystem scan (lockfiles, Dockerfiles, secrets; SARIF to code scanning); ruff's bandit rules. Accepted findings live in `.gitleaksignore`, `.trivyignore` and the workflow's pip-audit ignore list, each with its reason (and in `docs/security/asvs-l2.md` §15). Images are scanned in `build.yml`, Terraform by Checkov in `infra.yml` |
 | `build.yml` ✅ | PR (build + scan), main (push) | amd64 build scanned by Trivy (fixable HIGH/CRITICAL or a secret fails; `trivy-secret.yaml` allows only the published Azurite key), then buildx amd64 + arm64 → GHCR with SBOM, `mode=max` provenance and a signed `attest-build-provenance` attestation |
 | `infra.yml` ✅ | PR / push on `infra/**` | `infra/scripts/check.sh`: `terraform fmt -check`, `init -backend=false` + `validate` for every root, `tflint --recursive` (azurerm ruleset), Checkov. No Azure credentials. Plan/apply live in `deploy.yml` |
 | `deploy.yml` ✅ | manual only, runs only when repo variable `DEPLOY_ENABLED=true` | OIDC login; migrate job with the new image; `terraform apply -var image_tag=<sha>` (state stays the source of truth instead of `az containerapp update`); smoke test (`/healthz`, `/config.js`, `/api/v1/me` → 401); on failure re-apply the previous tag |
-| `evals.yml` ✅ | PR touching agents, evals, incident rules or migrations (10-case smoke); nightly and manual (full, 74 cases) | `fp-eval` against a Postgres service container; the playbook model by default, so no key and no cost. Results and the report are uploaded as an artifact. A live-model run (GitHub Models or Azure OpenAI) is the same command with `FP_LLM_PROVIDER` set |
+| `evals.yml` ✅ | PR touching agents, evals, incident rules or migrations (11-case smoke); nightly and manual (full, 80 cases) | `fp-eval` against a Postgres service container; the playbook model by default, so no key and no cost. Results and the report are uploaded as an artifact. A live-model run (GitHub Models or Azure OpenAI) is the same command with `FP_LLM_PROVIDER` set |
 | `smoke.yml` (planned) | post-deploy, scheduled hourly in prod | Health, login with a test principal, read endpoints, simulator mini scenario → anomaly → incident visible |
 
 Authentication to Azure uses **only** GitHub OIDC (`azure/login` with federated credentials). No client secrets are stored in GitHub.

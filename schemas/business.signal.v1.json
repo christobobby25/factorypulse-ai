@@ -2,7 +2,7 @@
   "$id": "https://schemas.factorypulse.dev/business.signal.v1.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.business.signal.v1`. com.factorypulse.business.signal.v1`` on ``business-events``: a business fact changed (an inspection was\nrecorded, a supplier's status or a stock level changed). The correlator's business rules re-evaluate the\naffected factory, or every factory the supplier serves when ``factory_id`` is absent (M5).",
+  "description": "Payload (`data`) of CloudEvents type `com.factorypulse.business.signal.v1`. com.factorypulse.business.signal.v1`` on ``business-events``: a business fact changed (an inspection was\nrecorded, a supplier's status or a stock level changed, a batch completed or an order changed). The correlator's\nbusiness rules re-evaluate the affected factory or line, or every factory the supplier serves when\n``factory_id`` is absent (M5; ``PRODUCTION_ORDER`` since M9).",
   "properties": {
     "entity_id": {
       "format": "uuid",
@@ -27,7 +27,8 @@
         "QUALITY_INSPECTION",
         "SUPPLIER_STATUS",
         "INVENTORY",
-        "PURCHASE_ORDER"
+        "PURCHASE_ORDER",
+        "PRODUCTION_ORDER"
       ],
       "title": "Kind",
       "type": "string"

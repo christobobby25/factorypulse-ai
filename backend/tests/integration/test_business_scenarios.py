@@ -25,10 +25,14 @@ def _world(database: dict[str, str]) -> business.World:
         engine.dispose()
 
 
-def _run(settings: Settings, database: dict[str, str], preset: str, seed: int) -> business.BusinessResult:
+def _run(
+    settings: Settings, database: dict[str, str], preset: str, seed: int, *, hours_ago: int = 6
+) -> business.BusinessResult:
+    """Six simulated hours starting ``hours_ago``. Runs on one database must not overlap in simulated time (a line
+    cannot run two batches at once), nor fall inside each other's rule windows (6 h of inspections)."""
     world = _world(database)
     events, labels = business.generate(
-        world, business.BUSINESS_PRESETS[preset], seed=seed, start=business.default_start(6), hours=6
+        world, business.BUSINESS_PRESETS[preset], seed=seed, start=business.default_start(hours_ago), hours=6
     )
     return asyncio.run(business.evaluate(settings, world, events, labels))
 
@@ -43,7 +47,7 @@ def test_generation_is_deterministic(settings: Settings, database: dict[str, str
 
 
 def test_business_scenarios_baseline_then_every_domain(settings: Settings, database: dict[str, str]) -> None:
-    healthy = _run(settings, database, "business_healthy", seed=5)
+    healthy = _run(settings, database, "business_healthy", seed=5, hours_ago=18)
     assert healthy.rejected == []
     assert healthy.incidents == [], healthy.incidents  # no false alarms on the baseline
 
@@ -54,4 +58,6 @@ def test_business_scenarios_baseline_then_every_domain(settings: Settings, datab
     assert summary["precision"] == 1.0, [i["title"] for i in mixed.false_positives]
     for kind in business.BusinessKind:
         per = summary["per_kind"][kind.value]
-        assert per["recall"] == 1.0 and per["delay_min"]["max"] <= 60, (kind, per)
+        # A schedule slip shows once the rate window (3 h) holds only slow batches; the others show at once.
+        bound = 200 if kind is business.BusinessKind.SCHEDULE_SLIP else 60
+        assert per["recall"] == 1.0 and per["delay_min"]["max"] <= bound, (kind, per)

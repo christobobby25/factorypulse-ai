@@ -197,7 +197,7 @@ locals {
       max_replicas      = 1
       health_path       = "/healthz"
       ingress           = { external = false, port = 8000 }
-      env               = merge(local.backend_env, { FP_SERVICE_NAME = "factorypulse-api" })
+      env               = merge(local.backend_env, { FP_SERVICE_NAME = "factorypulse-api", FP_RATE_LIMIT_TRUST_FORWARDED = "true" })
       inline_secret_env = ["FP_DATABASE_URL", "APPLICATIONINSIGHTS_CONNECTION_STRING"]
     }
     web = {

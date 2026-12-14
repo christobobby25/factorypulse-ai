@@ -18,3 +18,8 @@ output "action_group_id" {
   description = "Ops action group for metric alerts defined elsewhere."
   value       = azurerm_monitor_action_group.ops.id
 }
+
+output "workbook_ids" {
+  description = "Workbook resource ids, by view."
+  value       = { for k, w in azurerm_application_insights_workbook.this : k => w.id }
+}

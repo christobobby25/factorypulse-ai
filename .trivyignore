@@ -1,0 +1,4 @@
+# Triaged Trivy findings (M9); see docs/security/asvs-l2.md. One ID per line, with the reason above it.
+
+# AVD-DS-0031 "secret in ENV": frontend/Dockerfile sets FP_AUTH_MODE=dev|entra, a mode switch, not a secret.
+AVD-DS-0031

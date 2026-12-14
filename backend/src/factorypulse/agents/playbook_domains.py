@@ -15,7 +15,12 @@ from typing import Any
 
 SEVERITY_RANK = {"LOW": 0, "MEDIUM": 1, "HIGH": 2, "CRITICAL": 3}
 UNRELIABLE = ("DISRUPTED", "INACTIVE")
-ROUTE_BY_CATEGORY = {"EQUIPMENT": "maintenance", "QUALITY": "quality", "SUPPLY": "supply_chain"}
+ROUTE_BY_CATEGORY = {
+    "EQUIPMENT": "maintenance",
+    "QUALITY": "quality",
+    "SUPPLY": "supply_chain",
+    "PRODUCTION": "production",
+}
 QUESTION_ROUTES = [
     ("supply_chain", re.compile(r"\b(stock|inventory|supplier|purchase|shortage|material|deliver)", re.I)),
     ("quality", re.compile(r"\b(defect|quality|scrap|inspection|lot|reject)", re.I)),
@@ -134,7 +139,8 @@ def orchestrator_next(t: Transcript, offered: set[str]) -> list[Call]:
             "and its supplier carry it. Recommend containment and inspections.",
             "supply_chain": "Assess the stock-out risk: which items, how soon, supplier reliability and open "
             "orders. Propose sourcing that keeps the lines supplied.",
-            "production": "Quantify output shortfalls against target and the production orders at risk.",
+            "production": "Quantify output shortfalls against target and the production orders at risk. For a "
+            "schedule incident, propose the schedule change that protects the most due dates.",
         }[primary]
         if not inc:
             task = f"{task} Question: {t.question[:400]}"
@@ -599,6 +605,54 @@ def supply_findings(t: Transcript) -> dict[str, Any]:
 # ====================================================================== production
 
 
+def _schedule_orders(t: Transcript) -> list[dict[str, Any]]:
+    """Orders at risk named by a PRODUCTION (schedule adherence) incident, worst first."""
+    inc = t.incident
+    if inc.get("category") != "PRODUCTION":
+        return []
+    return list((inc.get("details") or {}).get("orders") or [])
+
+
+RELIEF_MIN_ATTAINMENT = 0.75
+
+
+def _relief_line(t: Transcript) -> dict[str, Any] | None:
+    """The best other line of the incident's factory, if it is keeping pace: at least 75 % of target over 24 h and
+    at least twice the slow line's current rate against its target."""
+    inc = t.incident
+    slow = float((inc.get("details") or {}).get("rate_vs_target") or 0)
+    floor = max(RELIEF_MIN_ATTAINMENT, 2 * slow)
+    siblings = {o["line_id"] for o in t.data("get_production_orders").get("orders") or []} - {inc.get("line_id")}
+    candidates = [
+        ln
+        for ln in t.data("compare_lines").get("lines") or []
+        if str(ln.get("key")) in siblings and (ln.get("attainment") or 0) >= floor
+    ]
+    return max(candidates, key=lambda ln: ln.get("attainment") or 0, default=None)
+
+
+def _schedule_proposal(t: Transcript) -> dict[str, Any] | None:
+    """Move the first RELEASED order at risk to a line that is keeping pace. An order in progress cannot move;
+    without a line to move to, nothing is proposed (the recommendation says why)."""
+    movable = [o for o in _schedule_orders(t) if o.get("status") == "RELEASED"]
+    relief = _relief_line(t)
+    if not movable or relief is None:
+        return None
+    o = movable[0]
+    inc = t.incident
+    rate = (inc.get("details") or {}).get("rate_per_hour")
+    return {
+        "production_order_id": o["production_order_id"],
+        "incident_id": inc.get("incident_id") or t.context.get("incident_id"),
+        "new_line_id": str(relief["key"]),
+        "reason": f"{o['order_number']} would finish {o.get('slip_hours')} h after its due date behind the slow "
+        f"order on this line ({rate} units/h); {relief['name']} is at {_pct(relief.get('attainment'))} of target.",
+        "justification": f"Protect the due date of {o['order_number']} ({o['sku']}, priority {o['priority']}) by "
+        f"running it on {relief['name']} instead of queuing it behind the slipping order.",
+        "evidence_refs": [*t.ref("get_incident"), *t.ref("compare_lines"), *t.ref("get_production_orders")],
+    }
+
+
 def production_next(t: Transcript, offered: set[str]) -> list[Call]:
     if t.context.get("incident_id") and not t.called("get_incident") and "get_incident" in offered:
         return [("get_incident", {"incident_id": t.context["incident_id"]})]
@@ -612,12 +666,19 @@ def production_next(t: Transcript, offered: set[str]) -> list[Call]:
         args: dict[str, Any] = {"open_only": True, "limit": 20}
         if t.context.get("inventory_item_id"):
             args["material_item_id"] = t.context["inventory_item_id"]
+        elif inc.get("category") == "PRODUCTION" and inc.get("factory_id"):
+            args["factory_id"] = inc["factory_id"]  # the whole factory: which other line could take an order
         elif t.context.get("line_id") or inc.get("line_id"):
             args["line_id"] = t.context.get("line_id") or inc.get("line_id")
         elif t.context.get("factory_id") or inc.get("factory_id"):
             args["factory_id"] = t.context.get("factory_id") or inc.get("factory_id")
         batch.append(("get_production_orders", args))
-    return batch
+    if batch:
+        return batch
+    proposal = _schedule_proposal(t)
+    if proposal and "propose_schedule_change" in offered and not t.called("propose_schedule_change"):
+        return [("propose_schedule_change", proposal)]
+    return []
 
 
 def production_findings(t: Transcript) -> dict[str, Any]:
@@ -676,6 +737,53 @@ def production_findings(t: Transcript) -> dict[str, Any]:
                     "priority": "P4",
                     "evidence_refs": orders_ref,
                 }
+            )
+    at_risk_orders = _schedule_orders(t)
+    if at_risk_orders:
+        details = t.incident.get("details") or {}
+        inc_ref = t.ref("get_incident")
+        rate, target = details.get("rate_per_hour"), details.get("target_per_hour")
+        for o in at_risk_orders[:3]:
+            late = f"{o['slip_hours']} h after" if o.get("slip_hours") is not None else "long after"
+            shortfalls.insert(
+                0,
+                {
+                    "text": f"{o['order_number']} ({o['sku']}, {o['status'].lower()}, {o['remaining_units']} units to "
+                    f"go) is projected to finish {late} its due time at the line's recent rate of {rate} good "
+                    f"units/h" + (f" (target {target}/h)." if target else "."),
+                    "evidence_refs": inc_ref,
+                },
+            )
+        shortfalls = shortfalls[:5]
+        proposed = t.first("propose_schedule_change")
+        if proposed and proposed.ok:
+            recs.insert(
+                0,
+                {
+                    "text": f"Proposed (awaiting approval): {proposed.args.get('reason', '')}"[:1000],
+                    "priority": "P1",
+                    "evidence_refs": [proposed.ref],
+                },
+            )
+        elif not any(o.get("status") == "RELEASED" for o in at_risk_orders):
+            recs.insert(
+                0,
+                {
+                    "text": "Only the order in progress is at risk, and it cannot change line: recover the line's "
+                    "rate (check its machines and staffing) or agree a new due date with the customer.",
+                    "priority": "P2",
+                    "evidence_refs": inc_ref,
+                },
+            )
+        else:
+            recs.insert(
+                0,
+                {
+                    "text": "No other line in the factory is keeping pace, so no order is moved: recover this line's "
+                    "rate or extend shifts.",
+                    "priority": "P2",
+                    "evidence_refs": inc_ref,
+                },
             )
     lead = shortfalls[0]["text"] if shortfalls else "No line is below 85 % attainment over the last 24 h."
     return {

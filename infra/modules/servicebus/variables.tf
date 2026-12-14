@@ -41,6 +41,8 @@ variable "queues" {
   default = {
     "agent-tasks"      = { sessions = true, max_delivery_count = 3, ttl = "PT1H", lock_duration = "PT5M" }
     "action-execution" = { sessions = true, max_delivery_count = 5, ttl = "P1D", lock_duration = "PT1M" }
+    # Fed by auto-forwarding subscriptions (var.forwarding), consumed by the correlator (M9).
+    "notifications" = { sessions = true, max_delivery_count = 5, ttl = "P7D", lock_duration = "PT1M" }
   }
 }
 
@@ -53,12 +55,18 @@ variable "topics" {
   }))
   default = {
     "anomalies"       = { ttl = "P1D", sessions = true, subscriptions = ["correlator"] }
-    "incidents"       = { ttl = "P7D", sessions = false, subscriptions = [] }
-    "approval-events" = { ttl = "P7D", sessions = false, subscriptions = [] }
+    "incidents"       = { ttl = "P7D", sessions = false, subscriptions = ["notifications"] }
+    "approval-events" = { ttl = "P7D", sessions = false, subscriptions = ["notifications"] }
     "agent-events"    = { ttl = "P7D", sessions = false, subscriptions = [] }
-    "action-events"   = { ttl = "P7D", sessions = false, subscriptions = [] }
+    "action-events"   = { ttl = "P7D", sessions = false, subscriptions = ["notifications"] }
     "business-events" = { ttl = "P1D", sessions = true, subscriptions = ["business-rules"] }
   }
+}
+
+variable "forwarding" {
+  description = "Subscription name -> queue it auto-forwards to. Several topics feed one consumer through one queue."
+  type        = map(string)
+  default     = { notifications = "notifications" }
 }
 
 variable "role_assignments" {
