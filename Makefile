@@ -73,6 +73,21 @@ web-check:       ## Web app: typecheck, unit tests, build, and check the generat
 e2e:             ## Playwright end-to-end demo flow (needs the stack: docker compose up -d)
 	cd frontend && npx playwright install chromium && npm run e2e
 
+DEMO_WORKERS := stream-processor ts-sink correlator agent-worker executor sim-runner mcp-server
+
+demo-reset:      ## Clean demo state for the container stack: stop the workers, reseed, start them again
+	docker compose stop $(DEMO_WORKERS)
+	$(BACKEND) uv run fp-seed seed --profile small --reset
+	docker compose start $(DEMO_WORKERS)
+
+walkthrough: demo-reset  ## Record the demo walkthrough (docs/demo-script.md): video + README screenshots
+	cd frontend && npx playwright install chromium \
+		&& FP_WALKTHROUGH_SHOTS=../docs/images npx playwright test -c playwright.walkthrough.config.ts
+	mkdir -p docs/media && docker run --rm -v "$(CURDIR):/w" -w /w linuxserver/ffmpeg:latest -y -loglevel error \
+		-i "$$(ls frontend/walkthrough/out/*/video.webm | head -1)" -c:v libx264 -crf 26 -preset slow \
+		-pix_fmt yuv420p -movflags +faststart -an docs/media/walkthrough.mp4
+	@ls -lh docs/media/walkthrough.mp4
+
 openapi:         ## Regenerate contracts/openapi.json and the web app's API types
 	$(BACKEND) uv run fp-openapi
 	cd frontend && npm run gen:api
@@ -98,10 +113,10 @@ bench-db: db     ## Benchmark DB: large profile (5,000 machines) + 17 h of histo
 	$(BACKEND) $(BENCH_ENV) uv run fp-sim backfill --hours $(or $(HOURS),17) --interval 30
 
 bench-up:        ## Switch the container stack to the benchmark DB
-	$(BENCH_COMPOSE) up -d --wait migrate api stream-processor ts-sink correlator agent-worker executor mcp-server
+	$(BENCH_COMPOSE) up -d --wait migrate api stream-processor ts-sink correlator agent-worker executor mcp-server sim-runner
 
 bench-down:      ## Switch the container stack back to the demo DB
-	docker compose up -d --wait migrate api stream-processor ts-sink correlator agent-worker executor mcp-server
+	docker compose up -d --wait migrate api stream-processor ts-sink correlator agent-worker executor mcp-server sim-runner
 
 bench-queries:   ## Time-series query latency on the backfilled store
 	$(BACKEND) $(BENCH_ENV) uv run fp-bench queries --iterations $(or $(ITERATIONS),200) $(if $(END),--end $(END))

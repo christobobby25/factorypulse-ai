@@ -1,6 +1,6 @@
 # 08 — Delivery Plan and Milestones
 
-Status: **Draft for review (Milestone 0)**
+Status: **Delivered: M1–M11 complete (2026-12-17)**. Each milestone has a validation record in `docs/validation/`.
 
 Each milestone ships working code, automated tests, documentation, local run instructions and a validation record (`docs/validation/Mx.md`: what was run, results, known gaps). The first three milestones build **one complete vertical slice**. Later milestones broaden it.
 
@@ -63,14 +63,14 @@ factorypulse-ai/
 | **M8** ✅ | Administration | User Management, RBAC Management, Audit Logs (with hash-chain verification), Telemetry Simulator control, System Monitoring pages. Also: technician administration (`PATCH /technicians/{id}` and a Technicians page), simulator runs queued from the web app and executed by a `simulator` worker (scheduled job in Azure), worker heartbeats. Notifications and DLQ replay move to M9 | Admin flows covered by E2E tests and security suite |
 | **M9** ✅ | Hardening and observability | Carried in from M5/M7: the PRODUCTION schedule-adherence rule. Carried in from M8: notifications (the `notifications` subscriptions on `business-events` and `approval-events`) and DLQ replay. Workbooks and alerts; rate limiting; token and cost dashboards; DLQ triage UI; security scans clean or triaged; threat model doc; break-glass procedure | Dashboards populated from real traffic; OWASP ASVS L2 checklist reviewed |
 | **M10** ✅ | Performance (local) | Large-profile seed and 50M-record backfill; 5k msg/s ingestion; detection latency; time-series query benchmarks; Locust 100 concurrent users; agent latency | `docs/benchmarks.md` with measured results and the hardware used |
-| **M11** | Portfolio packaging | Final architecture diagrams; runbooks; demo script and 3–5 min recorded walkthrough; README polish; optional free-tier live link | Public repo with video, docs complete |
+| **M11** ✅ | Portfolio packaging | Final architecture diagrams; runbooks; demo script and 3–5 min recorded walkthrough; README polish; optional free-tier live link. As built: the as-built local diagram (doc 01 §8.1) and a README architecture diagram; runbooks for alert response, deploy and roll back, and local operations; `docs/demo-script.md` and `make walkthrough` (a captioned recording of the demo flow plus the README screenshots); README rewritten for a first-time reader; MIT license. The live link was not taken (ADR-0007 update) | Public repo with video, docs complete |
 
 Re-ordered 2026-12-10 (owner decision): **operations domains (M5) come before multi-agent and MCP (M6)**, because the Production, Quality and Supply Chain agents need that data to be evaluated on anything real.
 
 ## Open questions for the project owner
 
-Decided 2026-12-09: **zero-cost delivery** (ADR-0007). Remaining:
+Decided 2026-12-09: **zero-cost delivery** (ADR-0007). The rest, all closed:
 
-1. **GitHub:** repository owner and when to make it public (recommendation: from M3, once the security baseline is in).
-2. **Agent framework:** LangGraph (ADR-0001) unless Microsoft Agent Framework is preferred.
-3. **Optional live link (tier B):** decide at M11 whether a free-tier Azure deployment is worth the credit-card requirement.
+1. **GitHub:** decided 2026-12-17: public repository `christobobby25/factorypulse-ai`, published at M11.
+2. **Agent framework:** LangGraph (ADR-0001), as built.
+3. **Optional live link (tier B):** decided 2026-12-17: not taken, because of the credit-card requirement (ADR-0007 update).

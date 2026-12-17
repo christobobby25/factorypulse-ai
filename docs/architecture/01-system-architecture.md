@@ -1,6 +1,6 @@
 # 01 — System Architecture
 
-Status: **Approved (M0); implemented through M3** · Last updated: 2026-12-09
+Status: **Approved (M0); implemented through M11** · Last updated: 2026-12-17
 
 ## 1. Purpose and scope
 
@@ -108,7 +108,7 @@ flowchart TB
 | `web` | nginx serving the Vite build (Container App) | HTTP | React SPA. Since M7: Executive Dashboard and Factory Overview (one `GET /dashboards/summary` read model), Production Lines, Predictive Maintenance, Quality, Supply Chain, Inventory and the Digital Twin view, beside the M3 pages. Since M8: Administration (Users and role grants, Roles and permissions matrix, Audit log with hash-chain verification, Technicians, Telemetry Simulator control, System Monitoring). Charts are plain SVG (no chart library); navigation shows only what the role can read. Since M9: notification bell, AI usage page (tokens, cost, budgets), dead-letter triage on System Monitoring, and the platform Break-glass access page with a session banner. The image runs nginx as the unprivileged `nginx` user and sends the security headers (CSP, HSTS, X-Frame-Options and others) on every location |
 | `api` | FastAPI + Uvicorn | HTTP concurrency | REST API, authorization, domain services, ADX queries, SSE live updates |
 | `mcp-server` | MCP Python SDK, low-level server, stateless streamable HTTP (as built, M6: `fp-mcp`, port 8001) | HTTP | Exposes the 12 read-only business tools. It calls the domain services through the agents' tool handlers (not the REST API), with the same authorization, RLS, Prompt Shields and audit |
-| `stream-processor` | Python, `azure-eventhub` async consumer | Event Hubs lag (KEDA) | Dedup, tumbling windows, feature extraction, rule/statistical detectors, machine state |
+| `stream-processor` | Python, `azure-eventhub` async consumer | Event Hubs lag (KEDA), planned. *As built: a fixed replica count (`min_replicas`, at most 4, never above the partition count); no event-driven scale rule yet (`infra/modules/platform/apps.tf`)* | Dedup, tumbling windows, feature extraction, rule/statistical detectors, machine state |
 | `incident-correlator` | Python, Service Bus consumer | Queue depth | Groups anomalies into incidents, debounces, scores severity, applies per-org agent budgets. As built (M5) it also runs the **business rules** (`business-events` → defect-spike QUALITY and stock-out SUPPLY incidents) and the hourly **OEE rollup** timer (`production_metrics`). Since M9 it also hosts the **notifications** consumer (`notifications` queue → per-user in-app notifications for approvals, incident severity and action results) and the PRODUCTION schedule-adherence rule |
 | `agent-worker` | Python, LangGraph | Queue depth (sessions) | Supervisor + specialist agents, run logging, approval proposals |
 | `action-executor` | Python, Service Bus consumer | Queue depth | Idempotent execution of approved actions |
@@ -215,6 +215,38 @@ Every service that changes PostgreSQL and also publishes an event uses the **tra
 | Azure OpenAI | **Playbook model** by default (deterministic, offline, no tokens billed); GitHub Models (free) or Ollama via the `ChatModel` adapter; **scripted model** for tests | Unit/integration/E2E tests never call a live model. The eval harness (M6) runs the playbook by default and any provider by configuration |
 | Entra ID | Local dev OIDC issuer (signed JWTs, same claims) | Refuses to start when `ENVIRONMENT=production`. The web app switches to MSAL sign-in with `FP_AUTH_MODE=entra` (runtime `config.js`) |
 | Key Vault | `.env` (git-ignored) | Code reads settings through one `Settings` class |
+
+### 8.1 As built locally
+
+```mermaid
+flowchart LR
+  subgraph host["Laptop: docker compose"]
+    subgraph PG["postgres:16"]
+      direction TB
+      APP[(tenant tables<br/>RLS)]
+      BUSQ[(bus_messages<br/>Postgres EventBus)]
+      TSR[(ts_readings · ts_minute<br/>TimeSeriesStore)]
+    end
+    SIMR[sim-runner<br/>fp-worker simulator] -->|AMQP| EHE[(Event Hubs emulator<br/>+ Azurite checkpoints)]
+    EHE --> SP[stream-processor]
+    EHE --> TSS[ts-sink]
+    TSS --> PG
+    SP -->|machine_state, anomalies| PG
+    PG <--> COR[correlator]
+    PG <--> AGW[agent-worker<br/>playbook model]
+    PG <--> EXE[executor]
+    WEB[web<br/>nginx :8080] -->|/api| API[api :8000]
+    API <--> PG
+    MCPS[mcp-server :8001] <--> PG
+    API & SP & COR & AGW & EXE -.->|OTLP| OTEL[Aspire dashboard :18888]
+  end
+  DEMO[fp-demo / fp-sim<br/>on the host] -.-> EHE
+  DEMO -.-> PG
+```
+
+Every arrow into `postgres` goes through the same adapters that talk to Service Bus and ADX in Azure
+(`FP_EVENT_BUS`, `FP_TIMESERIES_BACKEND`). The benchmark overlay (`bench/compose.bench.yml`, `make bench-up`) points
+the same services at a separate large-profile database.
 
 `docker compose up -d` runs the whole slice locally: `postgres`, `migrate`, `api`, `stream-processor`, `ts-sink`, `correlator`, `agent-worker`, `executor`, `sim-runner` (the simulator worker, M8) and `web` (nginx serving the production build on http://localhost:8080 and proxying `/api`, SSE unbuffered), plus the Event Hubs emulator and Azurite. `make web` runs the Vite dev server with hot reload instead. `make demo` (`fp-demo incident`) raises a fresh overheating incident on the demo line in about 2 s, so the full flow can be shown without waiting for real-time telemetry.
 

@@ -1,63 +1,105 @@
 # FactoryPulse AI
 
-A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
+[![ci](https://github.com/christobobby25/factorypulse-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/christobobby25/factorypulse-ai/actions/workflows/ci.yml)
+[![security](https://github.com/christobobby25/factorypulse-ai/actions/workflows/security.yml/badge.svg)](https://github.com/christobobby25/factorypulse-ai/actions/workflows/security.yml)
+[![infra](https://github.com/christobobby25/factorypulse-ai/actions/workflows/infra.yml/badge.svg)](https://github.com/christobobby25/factorypulse-ai/actions/workflows/infra.yml)
 
-> **Status: Milestone 10 (performance, local) complete** ([M10 validation](docs/validation/M10.md) · [Benchmarks](docs/benchmarks.md) · [M9](docs/validation/M9.md) · [Threat model](docs/security/threat-model.md) · [ASVS L2](docs/security/asvs-l2.md) · [M8](docs/validation/M8.md) · [M7](docs/validation/M7.md) · [M6](docs/validation/M6.md) · [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) · [M5](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+A multi-tenant manufacturing intelligence platform for Microsoft Azure. It ingests machine telemetry in real time
+and finds faults with deterministic stream processing. AI agents then investigate the incidents and propose recovery
+actions, which only take effect after a person approves them, and every step is written to a tamper-evident audit trail.
 
-## Design package
+**▶ [Watch the 3½-minute walkthrough](docs/media/walkthrough.mp4)** · [Demo script](docs/demo-script.md) ·
+[Architecture](docs/architecture/01-system-architecture.md) · [Benchmarks](docs/benchmarks.md) ·
+[Threat model](docs/security/threat-model.md)
 
-| Doc | Contents |
+![The agent's investigation of an overheating incident: findings with cited evidence, the specialist it consulted, the proposed action and the full tool trace](docs/images/04-agent-run.png)
+
+It runs entirely on a laptop with Docker, with no cloud account and no LLM key. The Azure deployment is written in
+Terraform and validated in CI but never applied: this is a zero-cost portfolio project
+([ADR-0007](docs/adr/0007-zero-cost-delivery.md)).
+
+## What it shows
+
+- **Deterministic before generative.** 5,000 readings a second become a few incidents an hour through windowed
+  detectors (threshold, rate of change, rolling z-score, EWMA drift, state codes) and incident correlation. An LLM is
+  only called for an incident, within a per-organization budget ([doc 01 §4](docs/architecture/01-system-architecture.md#4-the-escalation-funnel-why-llms-are-not-called-per-reading)).
+- **Agents propose, people approve, services execute.** An orchestrator hands off to maintenance, quality, supply
+  chain and production specialists. They call typed tools, cite the evidence they used, and can only *propose*
+  actions. No agent identity holds an approve permission, separation of duties is enforced in both the API and the
+  database, and purchases have per-role amount limits ([doc 06](docs/architecture/06-agent-design.md)).
+- **Tenant isolation in two layers.** API authorization plus Postgres row-level security, with a security suite
+  that checks every endpoint and MCP tool for cross-tenant access, escalation and RBAC conformance
+  ([doc 03](docs/architecture/03-rbac.md), [ADR-0004](docs/adr/0004-tenancy-and-rls.md)).
+- **Production engineering.** Outbox and idempotent consumers, dead-letter triage with replay, OpenTelemetry from
+  the sensor reading to the executed action, rate limiting, a hash-chained audit log, audited break-glass access,
+  a STRIDE threat model and an OWASP ASVS L2 review.
+- **Measured.** 13,600 msg/s through one detection process, 12 of 12 injected faults found with no false positives,
+  and 100 concurrent API users at p95 170 ms, all on one laptop ([benchmarks](docs/benchmarks.md)). The agents pass
+  every evaluation gate over 80 cases, with zero unauthorized tool calls ([evaluation report](docs/evaluation/agent-evaluation-report.md)).
+
+| Executive dashboard | Digital twin |
 |---|---|
-| [01 System architecture](docs/architecture/01-system-architecture.md) | Context and container diagrams, escalation funnel, key flows, local dev topology, deviations from spec |
-| [02 Data model](docs/architecture/02-data-model.md) | ER diagrams, constraints, RLS design, indexes, sample queries, ADX schema |
-| [03 RBAC](docs/architecture/03-rbac.md) | Roles, permission matrix, agent principals, separation of duties, security test plan |
-| [04 Event schemas](docs/architecture/04-event-schemas.md) | CloudEvents envelope, telemetry schema, partitioning, Service Bus topology, dedup/replay, detectors |
-| [05 API spec](docs/architecture/05-api-spec.md) | REST conventions and endpoint catalog |
-| [06 Agent design](docs/architecture/06-agent-design.md) | Supervisor + 4 specialists, tool gateway, limits, prompt-injection controls, RAG, evaluation |
-| [07 Azure infrastructure](docs/architecture/07-azure-infrastructure.md) | Environments, resources and SKUs, network, managed identities, observability, CI/CD, cost model |
-| [08 Milestones](docs/architecture/08-milestones.md) | Repo layout, simulator design, M0–M11 plan, open questions |
-| [ADRs](docs/adr/) | Key decisions and their trade-offs |
+| ![Executive dashboard: OEE, output, downtime and risk across factories](docs/images/02-executive-dashboard.png) | ![Digital twin: each line as a lane of machines with process flow and live state](docs/images/03-digital-twin.png) |
+| **Approval with evidence** | **Hash-chained audit log** |
+| ![An agent's proposed work order waiting for a human decision, with the evidence it cites](docs/images/05-approval.png) | ![Audit log with the hash chain verified intact](docs/images/06-audit-log.png) |
 
-## Architecture at a glance
+## Architecture
 
+```mermaid
+flowchart LR
+  SIM[Simulator<br/>or factory gateway] -->|telemetry| EH[(Event Hubs)]
+  EH --> SP[stream-processor<br/>dedup · windows · detectors]
+  EH --> TS[(Time series<br/>ADX · Postgres locally)]
+  SP -->|anomalies| BUS[(Service Bus<br/>Postgres queue locally)]
+  BUS --> COR[incident-correlator<br/>incidents · business rules · rollups]
+  COR -->|agent tasks| BUS
+  BUS --> AG[agent-worker<br/>orchestrator + 4 specialists]
+  AG -->|typed tools| DOM[Domain services]
+  AG -.->|proposals| PG
+  WEB[React web app] --> API[FastAPI]
+  MCP[MCP server<br/>12 read-only tools] --> DOM
+  API --> DOM --> PG[(PostgreSQL<br/>row-level security)]
+  API -->|approved actions| BUS
+  BUS --> EXE[action-executor<br/>idempotent]
+  EXE --> PG
+  API --> TS
 ```
-Simulator ─► IoT Hub ─► Event Hubs ─┬─► ADX (time series) ◄── API queries
-            (gateway path) ─────────┤
-                                    ├─► Capture ─► ADLS Gen2 (history)
-                                    └─► stream-processor ─► anomalies ─► Service Bus
-                                                                          │
-         React UI ◄─► FastAPI ◄─► PostgreSQL (RLS) ◄── incident-correlator ◄┘
-                         ▲                                │
-                MCP server│        agent-worker (orchestrator → 4 specialist child runs)
-                         │                                │ proposes
-                         └── approvals (human) ─► action-executor
-```
 
-## First demo (M3)
+Every service is one Python package (`factorypulse`) with separate entrypoints, so the API, the MCP server and the
+agents share one authorization engine and one set of domain services. Locally, each Azure service is replaced by an
+emulator or an adapter with the same contract (doc 01 §8): the Event Hubs emulator, a Postgres-backed bus, a Postgres
+time-series store, a dev OIDC issuer and an offline *playbook* model. In Azure: Container Apps, Event Hubs, Service
+Bus, Azure Data Explorer, PostgreSQL Flexible Server, AI Search, Azure OpenAI and Entra ID
+([doc 07](docs/architecture/07-azure-infrastructure.md)).
 
-Overheating → incident → AI agent investigates and proposes a work order → a Maintenance Manager approves → the work order exists → every step is in the tamper-evident audit trail. No LLM account needed: the agent runs on the offline **playbook** model by default (set `FP_LLM_PROVIDER=github` or `ollama` in `.env` to use a real model).
+## Run it
+
+Requirements: Docker, [uv](https://docs.astral.sh/uv/) and make; Node.js 22+ for web development and the e2e tests.
 
 ```bash
-docker compose up -d --build   # Postgres, API, streaming workers, agent worker, action executor, web app on :8080
-make seed                      # first run only: two demo tenants
+docker compose up -d --build   # Postgres, emulators, API, workers, agents, executor; web app on :8080
+make seed                      # first run only: two demo organizations, one identity per role
 make demo                      # raise a fresh overheating incident on the demo line (about 2 s)
 ```
 
-Open <http://localhost:8080>, sign in as **Maintenance Manager (Acme Precision Manufacturing)** and open **Approvals**: the agent's proposal is waiting, with its findings, the evidence it cites and its full tool trace. Approve it and follow the link to the new work order. `make e2e` runs the same flow as a Playwright test.
+Open <http://localhost:8080>, sign in as **Maintenance Manager (Acme Precision Manufacturing)** and open
+**Approvals**. The agent's proposal is waiting there, with its findings, the evidence it cites and its tool trace. Approve
+it, then follow the link to the work order. The [demo script](docs/demo-script.md) is the full tour, and
+`make walkthrough` records it.
 
-## Quick start
+| Also running | Where |
+|---|---|
+| Interactive API docs | <http://localhost:8000/api/v1/docs> |
+| Traces (Aspire dashboard): reading → detection → agent → approval → execution | <http://localhost:18888> |
+| MCP server for external AI clients | <http://localhost:8001/mcp> |
 
-Requirements: Docker, [uv](https://docs.astral.sh/uv/), make; Node.js 22+ for the web app.
+To use a real model instead of the offline playbook, set `FP_LLM_PROVIDER=github` (GitHub Models, free) or `ollama`
+in `.env`. Tests never call a live model.
 
-```bash
-make up          # start Postgres, apply migrations, seed demo tenants, run the API on :8000
-make test        # 455 tests: unit, integration, security (cross-tenant, RLS, RBAC matrix, SoD, agents, MCP), streaming e2e
-make web         # web app with hot reload on :5173 (proxies the API on :8000)
-make check       # lint + strict type check + tests + web checks (what CI runs, except e2e)
-make help        # all commands
-```
+### Calling the API
 
-Then open the interactive API docs at <http://localhost:8000/api/v1/docs>. To call the API as a demo user (one per role per organization):
+The dev token issuer gives a token for any demo identity. It refuses to run in staging or production, where
+Entra ID is the issuer.
 
 ```bash
 curl -s localhost:8000/api/v1/dev-auth/users | jq '.[] | {org, role, email}'
@@ -67,144 +109,82 @@ TOKEN=$(curl -s -X POST localhost:8000/api/v1/dev-auth/token -H 'content-type: a
 curl -s "localhost:8000/api/v1/machines?limit=5" -H "Authorization: Bearer $TOKEN" | jq
 ```
 
-The dev token issuer exists only for local use; settings refuse to enable it in staging or production, where Entra ID is the issuer.
+## Tour of the platform
 
-### Streaming: telemetry → anomalies → incidents
-
-```bash
-make streaming   # Event Hubs emulator + Azurite (ready after ~20 s)
-make workers     # terminal 1: stream processor, time-series sink, incident correlator
-make smoke       # terminal 2: 3 minutes of live telemetry for 120 machines with two faults and a plant outage
-```
-
-Then, as a demo user: `GET /api/v1/incidents`, `GET /api/v1/machine-states?state=FAULT`, `GET /api/v1/machines/{id}/telemetry?sensor_type=TEMPERATURE&bin_seconds=10`. Other ways to drive it:
-
-```bash
-make sim SCENARIO=mixed DURATION=3600              # real-time scenario (healthy, overheating, gradual_degradation,
-                                                   #   abnormal_vibration, sudden_failure, factory_downtime, mixed)
-cd backend && uv run fp-sim evaluate --synthetic --scenario mixed --duration 6600 --seeds 1 2 3   # detector precision/recall
-docker compose up -d --build                       # everything in containers, workers included
-```
-
-Detection on synthetic ground truth: 150/150 injected faults found with 0 false positives over 35 seeded runs. Live latency from telemetry enqueue to anomaly is about 40 ms (p50). See [M2 validation](docs/validation/M2.md) for the method and its caveats.
-
-### Tracing: one trace from reading to execution
-
-`docker compose up -d` also starts the .NET Aspire dashboard. Open <http://localhost:18888>, run `make demo`, and the trace (simulator → stream processor → correlator → agent run with each model call and tool call; after approval, the executor) appears under **Traces**; `fp-demo` prints its `trace_id`. Processes started on the host (`make workers`, `uv run …`) export to it when `FP_OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:18890` is set. See [M4 validation](docs/validation/M4.md).
-
-### Operations domains: production, quality, supply chain (M5)
-
-The seed now includes suppliers, inventory with material lots, purchase orders, production orders with batches, and inspections with defects. An ERP/MES feed (`POST /api/v1/integrations/erp/events`, service identity only) drives business rules in the correlator, which open QUALITY incidents (a defect spike, naming the lot and its supplier) and SUPPLY incidents (stock-out risk). All five approval types now run end to end: maintenance work order, machine shutdown, schedule change, purchase request (per-role amount limits, a second approver above the requester's limit) and inventory adjustment (a Plant Manager above the value limit).
-
-```bash
-make reseed                                                     # fresh data (the scenarios change stock and suppliers)
-cd backend && uv run fp-sim business --scenario business_mixed  # in process: recall, precision, delay per domain
-uv run fp-sim business --scenario supplier_disruption --transport http   # through the running stack's API
-```
-
-Then open http://localhost:8080 → **Incidents**. See [M5 validation](docs/validation/M5.md).
-
-### Multi-agent investigations, MCP and evaluation (M6)
-
-Every HIGH or CRITICAL incident now goes to an **Operations Orchestrator**. It hands off to the Predictive Maintenance, Quality Assurance, Supply Chain or Production Intelligence specialist that the incident calls for, and assembles a recovery plan. Each handoff is a child run with its own least-privilege principal and trace. Specialists propose actions (work orders, shutdowns, purchase and schedule requests); people approve them. Untrusted text (notes, supplier messages, knowledge documents, questions) is screened by a prompt shield and quarantined when flagged.
-
-```bash
-cd backend
-uv run fp-sim business --scenario business_mixed --transport http   # QUALITY and SUPPLY incidents → orchestrator runs
-uv run fp-eval --suite smoke    # 11 evaluation cases (~20 s); --suite all runs 80 (~2.5 min)
-```
-
-Open an incident's agent run in the web app to see the recovery plan, the specialists consulted and every tool call. The **MCP server** (`docker compose` service `mcp-server`, <http://localhost:8001/mcp>) exposes 12 read-only tools to external agents, with the same permissions, tenant isolation and audit as the API ([doc 05 §2.9](docs/architecture/05-api-spec.md)). The [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) has the gates and what they do and do not show.
-
-### Dashboards and digital twin (M7)
-
-Sign in as any role and the web app opens on the **Executive dashboard** (OEE, output against target, downtime, incidents, fleet health, stock-out risk, defects, approvals and agent activity, for every factory in the role's scope). From there: **Factory overview**, **Production lines** (OEE trend by hour, shift or day; machine health; orders), **Predictive maintenance**, **Quality** (Pareto by code, machine, lot or supplier), **Supply chain**, **Inventory**, and the **Digital twin**: every line as a lane of machines in process order, FEEDS and DEPENDS_ON links, live state, and a DTDL v3 export. Each page reads the real API, and each role sees only the pages and rows it may read. `make reseed` adds 14 days of synthetic production history (`--history-days`), so trends are populated before any live production; `make sim` adds live machine state.
-
-```bash
-make reseed && make sim DURATION=600   # then open http://localhost:8080
-curl -s -H "Authorization: Bearer $TOKEN" "localhost:8000/api/v1/twin/export?format=dtdl" | jq '.models | length'
-```
-
-See [M7 validation](docs/validation/M7.md).
-
-### Administration (M8)
-
-The **Administration** menu appears for roles that may use it. **Users**: invite a user by Entra object id, enable or disable an account, grant and remove scoped roles (the API refuses escalation). **Roles and permissions**: the role × resource matrix from the permission catalog. **Audit log**: filter by action (exact or `prefix.*`), outcome, resource and date, open an event's details, and **verify the hash chain**. **Technicians**: shift, skills and availability (maintenance managers). **Simulator**: queue a scenario for a factory, watch its progress and stop it; the `sim-runner` worker streams it in real time through the normal pipeline, one run per organization at a time. **System monitoring**: worker heartbeats, queue depth and dead letters, telemetry freshness, agent failure rate, and hourly activity for the organization.
-
-```bash
-docker compose up -d                     # includes sim-runner; sign in as Org Admin → Administration → Simulator
-curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"scenario":"overheating","duration_s":900,"line_limit":1}' localhost:8000/api/v1/simulator/runs
-curl -s -H "Authorization: Bearer $TOKEN" localhost:8000/api/v1/system/health | jq .status
-```
-
-See [M8 validation](docs/validation/M8.md).
-
-### Hardening and observability (M9)
-
-- **Notifications**: a bell in the top bar for approvals to decide, decisions and executions on your requests, HIGH/CRITICAL incidents in your scope, and break-glass sessions opened into your organization. In-app only, written by the `notifications` consumer.
-- **AI usage**: tokens, cost, runs, failures and budget meters per agent, model and day (`GET /agent-runs/usage`).
-- **Dead-letter triage**: System monitoring lists dead-lettered messages; org admins inspect, replay or discard them (audited).
-- **Rate limiting**: per IP, user (read and write) and organization, with `429` and `Retry-After`; agent runs are limited per minute in the database.
-- **Break-glass**: a platform admin opens a time-boxed, read-only, audited session into one customer organization; the tenant sees it and can end it. See the [runbook](docs/runbooks/break-glass.md).
-- **Production schedule adherence**: a PRODUCTION incident when a line falls behind its order plan, with a relief-line recommendation from the agents.
-- **Security**: `security.yml` runs CodeQL, pip-audit, npm audit, gitleaks, Trivy and ruff security rules. The web image runs nginx as a non-root user and sends security headers. See the [threat model](docs/security/threat-model.md) and the [OWASP ASVS L2 review](docs/security/asvs-l2.md).
-- **Azure observability (validated, not deployed)**: three App Insights workbooks (streaming, agent tokens and cost, API and security) and alerts for break-glass, agent budget, rate limiting, authorization denials, DLQ depth and Postgres CPU.
-
-```bash
-curl -s -H "Authorization: Bearer $TOKEN" "localhost:8000/api/v1/notifications?unread=true" | jq .unread
-curl -s -H "Authorization: Bearer $TOKEN" "localhost:8000/api/v1/agent-runs/usage?days=7" | jq .totals
-curl -s -H "Authorization: Bearer $TOKEN" localhost:8000/api/v1/system/dead-letters | jq length
-```
-
-See [M9 validation](docs/validation/M9.md).
-
-### Performance (M10, local)
-
-Measured on one laptop (Apple M4 Pro, Docker Desktop) against the **large** profile: 5,000 machines, 25,000 sensors and **51 million** backfilled readings. All numbers, methods and caveats are in [docs/benchmarks.md](docs/benchmarks.md).
-
-| | Result |
+| Area | What to try |
 |---|---|
-| History backfill | 51M readings in 19 min 45 s (43,000 readings/s, `fp-sim backfill`) |
-| Consumer capacity (target 5,000 msg/s) | stream-processor **13,600 msg/s** on one process; ts-sink 6,400 (one) / 8,200 (two replicas) |
-| End to end through the Event Hubs emulator | 2,500 msg/s sustained (the emulator's ~1 MB/s cap); lag p50 ≈ 2 s, flat |
-| Detection | 9 of 9 injected faults, 0 false positives; the platform adds ≈ 1 s (p95 1.3 s) |
-| Sudden failure → shutdown proposal | under 4 s: detected in 2.4–2.7 s, agent proposal p50 0.94 s (scripted model, no LLM latency) |
-| API, 100 concurrent users (Locust) | 14,806 requests, 0 failures; p50 15 ms, p95 170 ms, p99 360 ms |
-| Time-series queries (148M readings) | machine chart over 1 h: 0.8 ms cached, 17 ms from disk; System monitoring 24 h: 0.94 ms |
+| **Streaming and detection** | Live telemetry: **Administration → Simulator** (Org Admin), or `make sim SCENARIO=mixed`. Scenarios: `overheating`, `gradual_degradation`, `abnormal_vibration`, `sudden_failure`, `factory_downtime`, `mixed`. Detector precision and recall on synthetic ground truth: `cd backend && uv run fp-sim evaluate --synthetic --scenario mixed --duration 6600 --seeds 1 2 3` |
+| **Operations domains** | Production orders and OEE, quality inspections and defects, suppliers, purchase orders and inventory. An ERP/MES feed (`POST /integrations/erp/events`) drives business rules that open QUALITY, SUPPLY and PRODUCTION incidents: `cd backend && uv run fp-sim business --scenario business_mixed --transport http` |
+| **Agents and approvals** | Five approval types: work order, machine shutdown, schedule change, purchase request (amount limits, second approver), inventory adjustment. Agent evaluation: `cd backend && uv run fp-eval --suite smoke` (11 cases, about 20 s; `--suite all` runs 80) |
+| **Dashboards** | Executive dashboard, factory overview, production lines, machine monitoring (live over SSE), predictive maintenance, quality Pareto, supply chain, inventory, digital twin with DTDL export (`GET /twin/export?format=dtdl`) |
+| **Administration** | Users and scoped role grants, the permission matrix, audit log with hash-chain verification, technicians, simulator control, system monitoring, dead-letter replay, AI usage and budgets |
+| **Security** | Rate limiting, notifications, break-glass access ([runbook](docs/runbooks/break-glass.md)), security headers, non-root images. CI runs CodeQL, pip-audit, npm audit, gitleaks, Trivy and ruff security rules |
 
-M10 fixed what the large profile exposed: two plan-level hot spots (System monitoring 130 s → 8 ms, organization dashboard 2.1 s → 0.11 s), a WAL-bound second B-tree on `ts_readings`, a deadlock in the new ingest counters, and false throughput drops from lagging gateways.
+## Results
+
+| | |
+|---|---|
+| Tests | 550 backend tests (unit, integration, the security suite of 265, streaming e2e, migration up/down), web unit tests, 19 Playwright e2e tests: `make check`, `make e2e` |
+| Detection | 150/150 synthetic faults with 0 false positives over 35 seeded runs; under load, 12 of 12 with the platform adding about 1 s ([M2](docs/validation/M2.md), [benchmarks §5](docs/benchmarks.md)) |
+| Agents | All gates met over 80 cases: correct root cause in the top 2 and correct action in 100 %, 0 unauthorized tool calls, 0 cross-tenant references ([report](docs/evaluation/agent-evaluation-report.md)). Measured with the deterministic playbook model; a real model will score lower, and the same harness measures it |
+| Throughput | Stream processor 13,600 msg/s on one process (target 5,000); 2,500 msg/s end to end, which is the local Event Hubs emulator's limit; 51M readings backfilled in under 20 minutes |
+| API | 100 concurrent users: 14,806 requests, 0 failures, p50 15 ms, p95 170 ms |
+| Infrastructure | `terraform validate`, tflint and Checkov (221 passed, 0 failed) on every environment: `make infra-check` |
+
+What these numbers do not show is written next to each of them: the [benchmark limits](docs/benchmarks.md) (one laptop,
+emulators, no Azure) and the [evaluation caveats](docs/evaluation/agent-evaluation-report.md) (playbook model).
+
+## Documentation
+
+| | |
+|---|---|
+| [01 System architecture](docs/architecture/01-system-architecture.md) | Context and container diagrams, escalation funnel, key flows, local topology, deviations from the specification |
+| [02 Data model](docs/architecture/02-data-model.md) | ER diagrams, constraints, RLS design, indexes, ADX schema |
+| [03 RBAC](docs/architecture/03-rbac.md) | Roles, permission matrix, agent principals, separation of duties |
+| [04 Event schemas](docs/architecture/04-event-schemas.md) | CloudEvents envelope, telemetry, partitioning, bus topology, dedup and replay, detectors |
+| [05 API](docs/architecture/05-api-spec.md) | REST conventions, endpoint catalog, MCP tools ([OpenAPI](contracts/openapi.json)) |
+| [06 Agent design](docs/architecture/06-agent-design.md) | Orchestrator and specialists, tool gateway, limits, prompt-injection controls, RAG, evaluation |
+| [07 Azure infrastructure](docs/architecture/07-azure-infrastructure.md) | Environments, SKUs, network, identities, observability, CI/CD, cost, free-tier runbook |
+| [08 Milestones](docs/architecture/08-milestones.md) | Delivery plan M1–M11 |
+| [ADRs](docs/adr/) | Seven decisions and their trade-offs |
+| [Runbooks](docs/runbooks/) | Alert response, deploy and roll back, break-glass, local operations |
+| [Security](docs/security/) | STRIDE threat model, OWASP ASVS L2 review |
+| [Benchmarks](docs/benchmarks.md) · [Agent evaluation](docs/evaluation/agent-evaluation-report.md) | Measured results and their limits |
+| [Validation records](docs/validation/) | What was checked at each milestone, and what was found |
+
+## Development
 
 ```bash
-make bench-db && make bench-up    # build the benchmark database (~20 min) and point the stack at it
-make bench-queries                # time-series query benchmark
-ACTIVE=3 make bench-load          # end-to-end ingestion, detection and agent latency
-make bench-locust                 # 100 concurrent API users
-make bench-down                   # back to the demo database
+make up          # Postgres, migrations and seed, then the API with auto-reload on :8000 (no containers for the app)
+make web         # web app with hot reload on :5173
+make workers     # streaming workers in one process (needs `make streaming`)
+make check       # lint, strict type check, all backend tests, web checks: what CI runs, except e2e
+make e2e         # Playwright end-to-end tests against the running stack
+make demo-reset  # clean demo data for the container stack
+make help        # everything else, including the benchmarks (make bench-*) and make infra-check
 ```
-
-### Infrastructure (validated, not deployed)
-
-```bash
-make infra-check   # terraform fmt + validate (every root), tflint, Checkov; all in Docker, no Azure account needed
-```
-
-`infra/` holds the full Azure reference architecture (tier C: `envs/dev|staging|prod`) and a free-tier configuration (tier B: `envs/free`), with a bootstrap root for state and GitHub OIDC. Nothing is applied by default; [doc 07 §10](docs/architecture/07-azure-infrastructure.md) is the optional free-tier runbook and `deploy.yml` only runs when the repository enables it.
-
-## Repository layout
 
 ```
 backend/            FastAPI service, domain logic, authorization, streaming workers, agents, action executor,
-                    simulator, migrations, tests
-frontend/           React web app (Vite, TypeScript, TanStack Query) and Playwright end-to-end tests
-contracts/          REST contract: OpenAPI 3.1 (generated: `fp-openapi`; the web app's types come from it)
-deploy/local/       Local-only bootstrap: Postgres roles, Event Hubs emulator config, simulator scenarios
-schemas/            Event contracts as JSON Schema (generated: `fp-schemas export`)
-docs/architecture/  Design package (01–08)
-docs/adr/           Architecture decision records
-docs/validation/    Per-milestone validation records
-docs/evaluation/    Agent Evaluation Report (results in backend/evals/results/)
-.github/workflows/  ci (tests, Kustainer, e2e), evals (agent evaluation), infra (Terraform checks), build (images),
-                    deploy (manual, off by default)
-infra/              Terraform: bootstrap, modules, envs/dev|staging|prod (tier C), envs/free (tier B), scripts
+                    simulator, benchmarks, migrations, tests
+frontend/           React web app (Vite, TypeScript, TanStack Query), Playwright e2e tests and the walkthrough
+contracts/          OpenAPI 3.1 contract (generated; the web app's types come from it)
+schemas/            Event contracts as JSON Schema (generated)
+deploy/local/       Local bootstrap: Postgres roles, Event Hubs emulator config, simulator scenarios
+bench/              Load-test harness (Locust, load script) and raw benchmark results
+infra/              Terraform: bootstrap (state, GitHub OIDC), modules, envs/dev|staging|prod, envs/free
+docs/               Architecture, ADRs, runbooks, security, benchmarks, evaluation, validation, demo script
+.github/workflows/  ci, security, evals, infra, build (images, SBOM, provenance), deploy (manual, off by default)
 ```
+
+## Status
+
+Complete through [Milestone 11](docs/architecture/08-milestones.md). Not deployed: nothing in Azure is applied,
+and the documented free-tier path ([doc 07 §10](docs/architecture/07-azure-infrastructure.md#10-tier-b-runbook-optional-free-tier))
+was not taken, because it needs a credit card on file. Known limits are in each validation record. The main
+ones: ADX is tested in CI only (its emulator does not run on Apple Silicon), the IoT Hub transport has not run
+against a real hub, and the agents have not been evaluated with a real LLM.
+
+## License
+
+[MIT](LICENSE)
