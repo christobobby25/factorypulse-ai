@@ -12,7 +12,9 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
 FROM base AS runtime
 # Base images lag security fixes by days; take the fixed packages now (Trivy gates the build, see build.yml).
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+# PATCH_DAY (the build date, from build.yml) re-runs this layer daily instead of reusing a stale cached one.
+ARG PATCH_DAY=unset
+RUN echo "OS packages as of $PATCH_DAY" && apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --home /app fp
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv

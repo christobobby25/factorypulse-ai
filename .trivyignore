@@ -2,3 +2,9 @@
 
 # AVD-DS-0031 "secret in ENV": frontend/Dockerfile sets FP_AUTH_MODE=dev|entra, a mode switch, not a secret.
 AVD-DS-0031
+
+# CVE-2026-38754 (busybox, HIGH) in the web image's Alpine 3.24 base: fixed upstream in 1.37.0-r33, but the
+# Alpine v3.24 repository still ships r32 (checked 2026-12-17), so `apk upgrade` cannot take it yet. The web image
+# runs busybox only for its entrypoint scripts, as an unprivileged user, and serves static files. Expires so that
+# the build fails again if the fix is still missing by then.
+CVE-2026-38754 exp:2027-01-15

@@ -225,4 +225,5 @@ The application accepts no file uploads and serves no user files (knowledge docu
 | Rate limits per replica | Partial (V11) | Exact limit for agent runs; WAF rate rules in tier C |
 | Access tokens live until expiry after logout (V3.3.1) | Partial | Entra token lifetime policy; user disable is immediate |
 | Trivy AVD-DS-0031 on `FP_AUTH_MODE` | False positive | `.trivyignore` with reason |
+| Trivy CVE-2026-38754, busybox in the web image (M11) | Accepted until 2027-01-15 | Fixed upstream (r33) but not yet in Alpine v3.24's repository; time-limited `.trivyignore` entry with the reason. The image scan now honours `.trivyignore`, and a daily `PATCH_DAY` build argument stops a cached package-upgrade layer from hiding new fixes |
 | gitleaks: Azurite emulator key in history | False positive | Allowed by value in `.gitleaks.toml`, with the reason (fingerprints until M11, which rewrote the commit hashes) |

@@ -9,7 +9,9 @@ RUN npm run build
 
 FROM nginx:1.30-alpine
 # Base images lag security fixes by days; take the fixed packages now (Trivy gates the build, see build.yml).
-RUN apk upgrade --no-cache
+# PATCH_DAY (the build date, from build.yml) re-runs this layer daily instead of reusing a stale cached one.
+ARG PATCH_DAY=unset
+RUN echo "OS packages as of $PATCH_DAY" && apk upgrade --no-cache
 ENV FP_API_UPSTREAM=http://api:8000 \
     FP_AUTH_MODE=dev \
     NGINX_ENVSUBST_FILTER=^FP_
