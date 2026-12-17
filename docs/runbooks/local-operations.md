@@ -8,11 +8,11 @@
 
 | Task | Command |
 |---|---|
-| Start everything | `docker compose up -d --build` (first run: then `make seed`) |
+| Start everything | `docker compose up -d --build` (first run: then `make stack-seed`) |
 | Is it healthy? | `docker compose ps` (every service `running`/`healthy`, `migrate` exited 0), then **System monitoring** in the web app: every worker has a heartbeat under 60 s old |
 | Logs | `make logs`, or `docker compose logs -f stream-processor` for one service |
 | Stop, keep data | `make down` |
-| Stop and delete all data | `docker compose down -v` (the `pgdata` volume goes; the next start re-migrates, then `make seed`) |
+| Stop and delete all data | `docker compose down -v` (the `pgdata` and `devstate` volumes go; the next start re-migrates, then `make stack-seed`) |
 
 ## 2. Reset demo state before a demo
 

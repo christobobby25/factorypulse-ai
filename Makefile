@@ -75,9 +75,16 @@ e2e:             ## Playwright end-to-end demo flow (needs the stack: docker com
 
 DEMO_WORKERS := stream-processor ts-sink correlator agent-worker executor sim-runner mcp-server
 
+# The container stack keeps its dev signing key and demo identities in the `devstate` volume, so it is seeded from
+# inside the api container: a host-side `make seed` writes them to backend/.dev, which the containers do not see.
+SEED_IN_STACK := docker compose run --rm --no-deps api fp-seed seed
+
+stack-seed:      ## Seed the container stack (first run): demo tenants, and the identities its sign-in page offers
+	$(SEED_IN_STACK) --profile $(or $(PROFILE),small)
+
 demo-reset:      ## Clean demo state for the container stack: stop the workers, reseed, start them again
 	docker compose stop $(DEMO_WORKERS)
-	$(BACKEND) uv run fp-seed seed --profile small --reset
+	$(SEED_IN_STACK) --profile small --reset
 	docker compose start $(DEMO_WORKERS)
 
 walkthrough: demo-reset  ## Record the demo walkthrough (docs/demo-script.md): video + README screenshots

@@ -1,7 +1,7 @@
 name: security
 
 # Security scans (doc 07 §8, M9). Each job fails on a new finding; accepted findings are triaged in the repository
-# (.gitleaksignore, .trivyignore, PIP_AUDIT_IGNORE below) with the reason next to them and in
+# (.gitleaks.toml, .trivyignore, PIP_AUDIT_IGNORE below) with the reason next to them and in
 # docs/security/asvs-l2.md. Container images are scanned in build.yml and Terraform by Checkov in infra.yml.
 # Everything here is free for public repositories: no Azure, no paid scanners.
 on:
@@ -86,7 +86,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.33.1
         with:
           scan-type: fs
           scan-ref: .

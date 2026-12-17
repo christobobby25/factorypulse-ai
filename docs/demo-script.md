@@ -13,7 +13,7 @@ follow the script live; the times below are for a live demo.
 
 ```bash
 docker compose up -d --build     # the whole stack; web app on http://localhost:8080
-make seed                        # first run only
+make stack-seed                  # first run only
 ```
 
 Then, right before the demo, get a clean state (no leftover incidents or approvals):

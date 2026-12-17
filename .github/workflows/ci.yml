@@ -146,8 +146,9 @@ jobs:
       - name: Start PostgreSQL and apply migrations
         run: docker compose up -d --build --wait postgres && docker compose run --rm migrate
       - name: Seed demo data
-        working-directory: backend
-        run: uv sync --frozen && uv run fp-seed seed --profile small
+        # Inside the api container, so the demo identities land in the `devstate` volume the API reads (make stack-seed).
+        # The host environment is still needed: the first-demo test runs fp-demo from it.
+        run: docker compose run --rm --no-deps api fp-seed seed --profile small && (cd backend && uv sync --frozen)
       - name: Start API, correlator, agent worker, executor and web
         run: docker compose up -d --build --wait otel api correlator agent-worker executor web
       - name: Install Playwright

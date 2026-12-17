@@ -61,7 +61,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
       - name: Trivy scan
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.33.1
         with:
           image-ref: ${{ matrix.name }}:scan
           severity: HIGH,CRITICAL
@@ -71,7 +71,7 @@ jobs:
           TRIVY_SECRET_CONFIG: trivy-secret.yaml
       - name: Trivy report (SARIF)
         if: always() && github.event_name != 'pull_request'
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.33.1
         with:
           image-ref: ${{ matrix.name }}:scan
           format: sarif

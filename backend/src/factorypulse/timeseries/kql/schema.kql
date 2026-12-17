@@ -49,4 +49,4 @@
 }
 
 .alter-merge table Readings policy retention softdelete = 365d recoverability = enabled
-.alter table TelemetryRaw policy retention softdelete = 2d
+.alter-merge table TelemetryRaw policy retention softdelete = 2d

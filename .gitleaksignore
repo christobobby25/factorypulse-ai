@@ -1,5 +1,0 @@
-# Triaged gitleaks findings (M9). Each line is one finding fingerprint, not a pattern.
-# The Azurite emulator account key (AccountName=devstoreaccount1) is Microsoft's published development key:
-# it only opens the local emulator. https://learn.microsoft.com/azure/storage/common/storage-use-azurite
-7dd31320d5efd565e880d8e9c4965bed2ef5e4f4:backend/src/factorypulse/core/config.py:generic-api-key:44
-7dd31320d5efd565e880d8e9c4965bed2ef5e4f4:docker-compose.yml:generic-api-key:14

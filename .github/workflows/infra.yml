@@ -8,6 +8,7 @@ on:
   push:
     branches: [main]
     paths: ["infra/**", "backend/src/factorypulse/timeseries/kql/**", ".github/workflows/infra.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: read

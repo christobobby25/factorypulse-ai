@@ -78,7 +78,7 @@ Requirements: Docker, [uv](https://docs.astral.sh/uv/) and make; Node.js 22+ for
 
 ```bash
 docker compose up -d --build   # Postgres, emulators, API, workers, agents, executor; web app on :8080
-make seed                      # first run only: two demo organizations, one identity per role
+make stack-seed                # first run only: two demo organizations, one identity per role
 make demo                      # raise a fresh overheating incident on the demo line (about 2 s)
 ```
 

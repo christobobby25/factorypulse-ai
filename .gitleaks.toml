@@ -1,0 +1,13 @@
+# gitleaks configuration (security.yml). The default rules, plus one allowlisted value.
+#
+# The Azurite emulator account key (AccountName=devstoreaccount1) is Microsoft's published development key: it only
+# opens the local emulator. https://learn.microsoft.com/azure/storage/common/storage-use-azurite
+# It is allowed by value rather than by finding fingerprint, because fingerprints include the commit hash and stop
+# matching whenever history is rewritten (M11). The same value is allowed for Trivy in trivy-secret.yaml.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Azurite well-known development key"
+regexTarget = "match"
+regexes = ['''Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==''']

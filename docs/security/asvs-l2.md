@@ -225,4 +225,4 @@ The application accepts no file uploads and serves no user files (knowledge docu
 | Rate limits per replica | Partial (V11) | Exact limit for agent runs; WAF rate rules in tier C |
 | Access tokens live until expiry after logout (V3.3.1) | Partial | Entra token lifetime policy; user disable is immediate |
 | Trivy AVD-DS-0031 on `FP_AUTH_MODE` | False positive | `.trivyignore` with reason |
-| gitleaks: Azurite emulator key in history | False positive | `.gitleaksignore` fingerprints with reason |
+| gitleaks: Azurite emulator key in history | False positive | Allowed by value in `.gitleaks.toml`, with the reason (fingerprints until M11, which rewrote the commit hashes) |
