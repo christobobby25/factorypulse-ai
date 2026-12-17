@@ -10,6 +10,7 @@ Writes are idempotent: only readings that were actually inserted (not duplicates
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
@@ -73,6 +74,9 @@ def build_store(settings: Settings) -> TimeSeriesStore:
     return PostgresTimeSeriesStore()
 
 
+INGEST_SHARDS = 16  # ts_ingest_minute.shard (migration 0010)
+
+
 class PostgresTimeSeriesStore:
     async def write(self, session: AsyncSession, messages: list[MachineTelemetry]) -> int:
         """Insert readings (all organizations in ``messages``); returns the number of new readings."""
@@ -80,7 +84,8 @@ class PostgresTimeSeriesStore:
         for m in messages:
             by_org[m.org_id].append(m)
         inserted_total = 0
-        for org_id, msgs in by_org.items():
+        shard = secrets.randbelow(INGEST_SHARDS)  # spreads concurrent batches over the counter rows
+        for org_id, msgs in sorted(by_org.items()):  # a fixed lock order across concurrent batches
             await set_tenant_context(session, org_id=org_id, actor_type="SYSTEM")
             cols: dict[str, list[object]] = {k: [] for k in ("machine", "sensor", "ts", "seq", "value", "quality")}
             running = {(m.machine_id, m.seq) for m in msgs if m.state == "RUNNING"}
@@ -124,6 +129,21 @@ class PostgresTimeSeriesStore:
                     a[2] = min(a[2], value)
                     a[3] = max(a[3], value)
                     a[4] += run
+            per_minute: dict[datetime, int] = defaultdict(int)
+            for (_machine, _sensor, minute), a in agg.items():
+                per_minute[minute] += int(a[0])
+            minutes = sorted(per_minute)
+            # Ingest counters (M10, migration 0010): System Monitoring reads these, not ts_minute.
+            await session.execute(
+                text("""
+                    INSERT INTO ts_ingest_minute (organization_id, minute, shard, readings)
+                    SELECT :org, m, :shard, n
+                    FROM unnest(CAST(:minute AS timestamptz[]), CAST(:n AS bigint[])) AS u(m, n)
+                    ON CONFLICT (organization_id, minute, shard) DO UPDATE
+                        SET readings = ts_ingest_minute.readings + EXCLUDED.readings
+                """),
+                {"org": org_id, "shard": shard, "minute": minutes, "n": [per_minute[m] for m in minutes]},
+            )
             keys = list(agg)
             await session.execute(
                 text("""

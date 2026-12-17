@@ -721,6 +721,7 @@ RESET_TABLES = (
     "processed_messages",
     "ts_readings",
     "ts_minute",
+    "ts_ingest_minute",
     "api_idempotency",
     "audit_events",
     "equipment_relationships",

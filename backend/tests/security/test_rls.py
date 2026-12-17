@@ -25,6 +25,7 @@ TENANT_TABLES = [
     "incidents",
     "ts_readings",
     "ts_minute",
+    "ts_ingest_minute",
     "technicians",
     "approval_requests",
     "approval_decisions",

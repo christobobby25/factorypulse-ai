@@ -2,7 +2,7 @@
 
 A multi-tenant manufacturing intelligence and operations platform on Microsoft Azure. It ingests industrial telemetry in real time and detects anomalies with deterministic stream processing. Supervisor-based AI agents then investigate incidents and propose recovery actions, which only take effect after human approval.
 
-> **Status: Milestone 9 (hardening and observability) complete** ([M9 validation](docs/validation/M9.md) · [Threat model](docs/security/threat-model.md) · [ASVS L2](docs/security/asvs-l2.md) · [M8](docs/validation/M8.md) · [M7](docs/validation/M7.md) · [M6](docs/validation/M6.md) · [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) · [M5](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
+> **Status: Milestone 10 (performance, local) complete** ([M10 validation](docs/validation/M10.md) · [Benchmarks](docs/benchmarks.md) · [M9](docs/validation/M9.md) · [Threat model](docs/security/threat-model.md) · [ASVS L2](docs/security/asvs-l2.md) · [M8](docs/validation/M8.md) · [M7](docs/validation/M7.md) · [M6](docs/validation/M6.md) · [Agent Evaluation Report](docs/evaluation/agent-evaluation-report.md) · [M5](docs/validation/M5.md) · [M4](docs/validation/M4.md) · [M3](docs/validation/M3.md) · [M2](docs/validation/M2.md) · [M1](docs/validation/M1.md)). Built as a zero-cost portfolio project: it runs fully locally, and the Azure reference architecture is written in Terraform and validated in CI ([ADR-0007](docs/adr/0007-zero-cost-delivery.md)). See the [delivery plan](docs/architecture/08-milestones.md).
 
 ## Design package
 
@@ -158,6 +158,30 @@ curl -s -H "Authorization: Bearer $TOKEN" localhost:8000/api/v1/system/dead-lett
 ```
 
 See [M9 validation](docs/validation/M9.md).
+
+### Performance (M10, local)
+
+Measured on one laptop (Apple M4 Pro, Docker Desktop) against the **large** profile: 5,000 machines, 25,000 sensors and **51 million** backfilled readings. All numbers, methods and caveats are in [docs/benchmarks.md](docs/benchmarks.md).
+
+| | Result |
+|---|---|
+| History backfill | 51M readings in 19 min 45 s (43,000 readings/s, `fp-sim backfill`) |
+| Consumer capacity (target 5,000 msg/s) | stream-processor **13,600 msg/s** on one process; ts-sink 6,400 (one) / 8,200 (two replicas) |
+| End to end through the Event Hubs emulator | 2,500 msg/s sustained (the emulator's ~1 MB/s cap); lag p50 ≈ 2 s, flat |
+| Detection | 9 of 9 injected faults, 0 false positives; the platform adds ≈ 1 s (p95 1.3 s) |
+| Sudden failure → shutdown proposal | under 4 s: detected in 2.4–2.7 s, agent proposal p50 0.94 s (scripted model, no LLM latency) |
+| API, 100 concurrent users (Locust) | 14,806 requests, 0 failures; p50 15 ms, p95 170 ms, p99 360 ms |
+| Time-series queries (148M readings) | machine chart over 1 h: 0.8 ms cached, 17 ms from disk; System monitoring 24 h: 0.94 ms |
+
+M10 fixed what the large profile exposed: two plan-level hot spots (System monitoring 130 s → 8 ms, organization dashboard 2.1 s → 0.11 s), a WAL-bound second B-tree on `ts_readings`, a deadlock in the new ingest counters, and false throughput drops from lagging gateways.
+
+```bash
+make bench-db && make bench-up    # build the benchmark database (~20 min) and point the stack at it
+make bench-queries                # time-series query benchmark
+ACTIVE=3 make bench-load          # end-to-end ingestion, detection and agent latency
+make bench-locust                 # 100 concurrent API users
+make bench-down                   # back to the demo database
+```
 
 ### Infrastructure (validated, not deployed)
 

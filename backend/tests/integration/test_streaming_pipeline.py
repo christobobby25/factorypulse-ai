@@ -186,6 +186,16 @@ def test_time_series_writes_are_idempotent(
         "SELECT count(*) FROM ts_readings WHERE machine_id = %s AND sensor_type = 'TEMPERATURE'", (machine,)
     ).fetchone()
     assert n == (120,)
+    # Ingest counters (M10) count stored readings only, so the replay added nothing.
+    org, end = fleet[0].info.org_id, start + timedelta(minutes=2)
+    stored = clean.execute(
+        "SELECT count(*) FROM ts_readings WHERE organization_id = %s AND ts >= %s AND ts < %s", (org, start, end)
+    ).fetchone()
+    counted = clean.execute(
+        "SELECT sum(readings) FROM ts_ingest_minute WHERE organization_id = %s AND minute >= %s AND minute < %s",
+        (org, start, end),
+    ).fetchone()
+    assert stored is not None and counted is not None and counted[0] == stored[0] > 0
 
 
 def test_idle_watermark_only_follows_the_wall_clock_when_live() -> None:

@@ -421,6 +421,12 @@ erDiagram
 * `bus_messages`: status may now be `DISCARDED`; new columns `replay_count`, `resolved_by`, `resolved_at`. `bus_dead_letter(seq)` (detail with the envelope) and `bus_dead_letter_resolve(seq, action, user)` (`REPLAY` → `PENDING` with attempts reset, `DISCARD` → `DISCARDED`), both `SECURITY DEFINER`, filtered to `app_current_org()` and to `DEAD` messages, granted to `fp_app`. `bus_messages` itself stays worker-only.
 * The permission catalog gains `system_monitoring:execute` (`sync_catalog`).
 
+**As built (M10)**, from the large-profile benchmarks ([benchmarks](../benchmarks.md)):
+
+* `0010_ingest_counters`: `ts_ingest_minute (organization_id, minute, shard, readings)`, a tenant table under forced RLS. The ts-sink and `fp-sim backfill` add the readings they store. System Monitoring's ingest totals and hourly chart read it instead of summing `ts_minute` for a whole organization (24 hours: 130 s → 8 ms in the large profile). `shard` (0–15) spreads concurrent sink batches over 16 rows per organization and minute. With one row they queued on it, and they deadlocked when two batches took two organizations in opposite order. Writers also take organizations and minutes in sorted order. Readers sum the shards. `fp_app` may `SELECT`; `fp_worker` writes.
+* `0011_ts_readings_key`: the key of `ts_readings` is now `(machine_id, sensor_type, ts)`, and the separate `(machine_id, sensor_type, ts)` index is gone. Before, there were two B-trees, the old key `(machine_id, sensor_type, seq)` plus the time index. A replayed message has the same `ts`, so `ON CONFLICT DO NOTHING` still rejects it. With one B-tree, sink capacity rose by a third per replica, replicas scale (2 replicas: 4,600 → 10,000 msg/s), and 51M readings need 3.5 GB of index instead of 9.5 GB.
+* The production rollups in `GET /dashboards/summary` and `GET /production-metrics/summary` join metrics to a `MATERIALIZED` line → factory lookup. The planner had estimated the RLS-filtered `factories` at one row and paired every factory with every metric row (organization dashboard: 2.1 s → 0.11 s).
+
 ## 3. Key constraints
 
 | Table | Constraint | Purpose |

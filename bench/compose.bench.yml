@@ -1,0 +1,54 @@
+# Benchmark overlay (M10): the same services and images as the local stack, pointed at the large-profile
+# benchmark database (factorypulse_bench). Use through `make bench-up` / `make bench-down`, which switch the
+# whole stack over and back; the demo database is not touched.
+#
+#   docker compose -f docker-compose.yml -f bench/compose.bench.yml up -d
+x-bench-db: &bench-db
+  FP_DATABASE_URL: postgresql+psycopg://fp_app_login:fp_app_dev@postgres:5432/factorypulse_bench
+  FP_DATABASE_OWNER_URL: postgresql+psycopg://fp_owner:fp_owner_dev@postgres:5432/factorypulse_bench
+  FP_WORKER_DATABASE_URL: postgresql+psycopg://fp_worker_login:fp_worker_dev@postgres:5432/factorypulse_bench
+
+services:
+  # Write-heavy telemetry settings (docs/benchmarks.md §4). Stock Postgres (1 GB of WAL between checkpoints,
+  # 128 MB of buffers) spends the ts-sink's time on WAL flushes and full-page images. Azure Flexible Server is not
+  # run on stock settings either: these are server parameters there (doc 07).
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=4GB
+      - -c
+      - max_wal_size=8GB
+      - -c
+      - min_wal_size=1GB
+      - -c
+      - checkpoint_timeout=15min
+      - -c
+      - wal_compression=lz4
+      - -c
+      - wal_buffers=64MB
+  migrate:
+    environment: *bench-db
+  api:
+    environment:
+      <<: *bench-db
+      # Every Locust user comes from this one machine; per-user and per-organization limits stay as configured.
+      FP_RATE_LIMIT_IP_RPS: "1000"
+    volumes:
+      - ./backend/.dev/bench:/app/.dev   # the large profile's demo identities (fp-seed writes them here)
+  stream-processor:
+    environment: *bench-db
+  ts-sink:
+    environment: *bench-db
+  correlator:
+    environment: *bench-db
+  agent-worker:
+    environment: *bench-db
+  executor:
+    environment: *bench-db
+  mcp-server:
+    environment: *bench-db
+  sim-runner:
+    environment: *bench-db

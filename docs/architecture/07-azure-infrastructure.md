@@ -52,9 +52,9 @@ Pins: Terraform `>= 1.9, < 2.0` (CI uses 1.17.3), `hashicorp/azurerm ~> 4.81`, `
 | Container Registry | Basic | Premium (private endpoint, geo-replication optional) | Images signed / attested in CI |
 | Container Apps Environment | Consumption | Workload profiles + VNet integration | Apps: web, api, mcp-server, stream-processor, incident-correlator, agent-worker, action-executor; Jobs: simulator, migrations, replay |
 | PostgreSQL Flexible Server | Burstable B2s, 32 GB, PG16, Entra auth only | General Purpose D2ds_v5, zone-redundant HA, private access (VNet) | `azure.extensions = LTREE,PGCRYPTO,BTREE_GIST`; built-in PgBouncer enabled |
-| Event Hubs | Standard, 2 TU (auto-inflate 10), hub `telemetry` 32 partitions, Capture → ADLS | Standard or Premium (PU) based on M10 results | Entra auth only (`local_auth_enabled = false`) |
+| Event Hubs | Standard, 2 TU (auto-inflate 10), hub `telemetry` 32 partitions, Capture → ADLS | **Standard, 4 TU, auto-inflate to 10** (M10: ~3 MB/s at 5k msg/s with gateway batching; [benchmarks §8](../benchmarks.md#8-what-these-numbers-mean-for-azure)) | Entra auth only (`local_auth_enabled = false`) |
 | IoT Hub | **S1, 1 unit** (400k msg/day) | S1–S2 depending on device count | Route `telemetry` → Event Hubs custom endpoint; device identities for a sample of machines |
-| Azure Data Explorer | **Dev (No SLA) Standard_E2a_v4**, stop when idle | Standard_E2ads_v5 × 2 (or as M10 dictates) | Event Hubs data connection (MI), streaming ingestion off by default (batching policy 30 s) |
+| Azure Data Explorer | **Dev (No SLA) Standard_E2a_v4**, stop when idle | Standard_E2ads_v5 × 2 (M10 could not measure ADX locally: confirm in the staging run) | Event Hubs data connection (MI), streaming ingestion off by default (batching policy 30 s) |
 | Storage (ADLS Gen2) | Standard LRS, HNS on | ZRS | Containers: `telemetry-capture`, `eh-checkpoints`, `knowledge-docs`, `exports` |
 | Service Bus | **Standard** | **Premium 1 MU** | Private endpoints require Premium; dev uses public endpoint + Entra auth + no SAS |
 | Azure Functions | Flex Consumption, Python | Same + VNet integration | Timer: approval expiry, ADX anomaly scan, rollups; Service Bus DLQ trigger |
@@ -146,7 +146,7 @@ The rough monthly list prices below assume dev runs ~10 h/day on weekdays, with 
 | Storage, Key Vault, ACR Basic, Functions | | ~15 |
 | **Total** | | **≈ 300–500** |
 
-The 5k msg/s benchmark needs a **time-boxed** staging deployment (hours, not weeks): ~6–10 Event Hubs TUs, larger ADX, and more stream-processor replicas. It is budgeted and reported separately. As noted in ADR-0005, sending 5k msg/s **through IoT Hub** would need about 2× S3 units (on the order of thousands of US$ per month), which is why the benchmark uses the gateway path.
+The 5k msg/s benchmark needs a **time-boxed** staging deployment (hours, not weeks). M10's local measurements ([benchmarks](../benchmarks.md)) size it: 4 Event Hubs TUs with auto-inflate (3 MB/s in, two consumer groups out), 2 stream-processor replicas, and ADX at the planned size, to be confirmed there. It is budgeted and reported separately. As noted in ADR-0005, sending 5k msg/s **through IoT Hub** would need about 2× S3 units (on the order of thousands of US$ per month), which is why the benchmark uses the gateway path.
 
 ## 9. As built at M4: differences from the plan
 

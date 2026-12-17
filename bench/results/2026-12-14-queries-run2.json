@@ -1,0 +1,92 @@
+{
+  "measured_at": "2026-12-14T20:09:42.327387+00:00",
+  "environment": {
+    "python": "3.12.15",
+    "machine": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": "14",
+    "memory_bytes": "25769803776",
+    "docker": "14 CPUs, 8318976000 bytes, 29.8.0"
+  },
+  "ts_readings_rows": 50970668,
+  "ts_minute_rows": 25499536,
+  "machines": 5000,
+  "lines": 500,
+  "window": {
+    "start": "2026-12-14T02:34:00+00:00",
+    "end": "2026-12-14T19:33:30+00:00"
+  },
+  "iterations": 200,
+  "cases": [
+    {
+      "name": "series_raw_1h_10s",
+      "description": "one sensor, last hour, 10 s bins (raw readings)",
+      "iterations": 200,
+      "p50_ms": 2.69,
+      "p95_ms": 7.05,
+      "p99_ms": 10.21,
+      "max_ms": 11.35,
+      "mean_rows": 119.9
+    },
+    {
+      "name": "series_raw_6h_30s",
+      "description": "one sensor, last 6 h, 30 s bins (raw readings)",
+      "iterations": 200,
+      "p50_ms": 16.27,
+      "p95_ms": 27.76,
+      "p99_ms": 31.35,
+      "max_ms": 32.94,
+      "mean_rows": 719.6
+    },
+    {
+      "name": "series_rollup_24h_5m",
+      "description": "one sensor, last 24 h, 5 min bins (minute rollup)",
+      "iterations": 200,
+      "p50_ms": 129.76,
+      "p95_ms": 173.88,
+      "p99_ms": 195.65,
+      "max_ms": 232.46,
+      "mean_rows": 205.0
+    },
+    {
+      "name": "series_rollup_all_1h",
+      "description": "one sensor, whole history, 1 h bins (minute rollup)",
+      "iterations": 200,
+      "p50_ms": 115.8,
+      "p95_ms": 169.18,
+      "p99_ms": 181.91,
+      "max_ms": 186.89,
+      "mean_rows": 18.0
+    },
+    {
+      "name": "line_health_1h",
+      "description": "one line (10 machines), last hour",
+      "iterations": 200,
+      "p50_ms": 73.58,
+      "p95_ms": 104.9,
+      "p99_ms": 138.23,
+      "max_ms": 189.04,
+      "mean_rows": 10.0
+    },
+    {
+      "name": "line_health_24h",
+      "description": "one line (10 machines), last 24 h",
+      "iterations": 200,
+      "p50_ms": 942.28,
+      "p95_ms": 1548.7,
+      "p99_ms": 1800.0,
+      "max_ms": 2685.8,
+      "mean_rows": 10.0
+    },
+    {
+      "name": "org_rate_1h",
+      "description": "whole organization, readings per minute, last hour",
+      "iterations": 200,
+      "p50_ms": 685.26,
+      "p95_ms": 764.6,
+      "p99_ms": 907.53,
+      "max_ms": 994.2,
+      "mean_rows": 60.0
+    }
+  ]
+}

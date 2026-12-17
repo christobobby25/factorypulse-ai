@@ -19,6 +19,7 @@ from sqlalchemy import text
 from factorypulse.domain.assets import KINDS
 from factorypulse.domain.assets import _load as load_asset
 from factorypulse.domain.context import Ctx
+from factorypulse.domain.production import LINE_FACTORY_CTE
 from factorypulse.domain.supply import items_at_risk
 
 OPEN_WO = ("REQUESTED", "APPROVED", "SCHEDULED", "IN_PROGRESS")
@@ -142,20 +143,21 @@ async def _rows(ctx: Ctx, sql: str, params: dict[str, Any]) -> list[Any]:
 
 # ------------------------------------------------------------------ production
 
-_PRODUCTION_SQL = """
+_PRODUCTION_SQL = (
+    LINE_FACTORY_CTE
+    + """
 SELECT {key} AS key, min({label}) AS label,
        sum(pm.units_produced) AS produced, sum(pm.units_target) AS target, sum(pm.units_scrapped) AS scrapped,
        sum(pm.downtime_minutes) AS downtime, avg(pm.availability) AS a,
        sum(pm.performance * pm.availability * pm.units_target)
            / nullif(sum(pm.availability * pm.units_target) FILTER (WHERE pm.performance IS NOT NULL), 0) AS p
 FROM production_metrics pm
-JOIN production_lines pl ON pl.id = pm.line_id
-JOIN departments d ON d.id = pl.department_id
-JOIN factories f ON f.id = d.factory_id
+JOIN lf ON lf.line_id = pm.line_id
 WHERE pm.granularity = 'HOUR' AND pm.period_start >= :start AND pm.period_start < :end {scope}
 GROUP BY {key}
 ORDER BY 1
 """
+)
 
 
 def _totals(r: Any) -> ProductionTotals:
@@ -192,11 +194,11 @@ async def _production(ctx: Ctx, factory_path: str | None, start: datetime, end: 
 
     total = await grouped("NULL::text", "NULL::text")
     breakdown = (
-        await grouped("pl.id", "pl.code || ' — ' || pl.name")
+        await grouped("lf.line_id", "lf.line_code || ' — ' || lf.line_name")
         if factory_path is not None
-        else await grouped("f.id", "f.code || ' — ' || f.name")
+        else await grouped("lf.factory_id", "lf.factory_code || ' — ' || lf.factory_name")
     )
-    trend = await grouped("((pm.period_start AT TIME ZONE f.timezone)::date)::text", "NULL::text")
+    trend = await grouped("((pm.period_start AT TIME ZONE lf.timezone)::date)::text", "NULL::text")
     empty = ProductionTotals(
         units_produced=0,
         units_target=0,

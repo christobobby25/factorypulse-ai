@@ -1,0 +1,3 @@
+simulating 833 machines from 2026-12-14T20:29:17+00:00 for 180.0s (scenario=healthy, seed=105, speed=1.0)
+warning: throttled 4 times by Event Hubs; lower --max-rate
+sent 149940 messages in 252.9s (593 msg/s)

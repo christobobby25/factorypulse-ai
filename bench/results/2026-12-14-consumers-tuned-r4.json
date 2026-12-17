@@ -1,0 +1,129 @@
+{
+  "measured_at": "2026-12-14T21:14:15.721951+00:00",
+  "environment": {
+    "python": "3.12.15",
+    "machine": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": "14",
+    "memory_bytes": "25769803776",
+    "docker": "14 CPUs, 8318976000 bytes, 29.8.0"
+  },
+  "start": "2026-12-14T19:56:00+00:00",
+  "ticks": 60,
+  "per_event": 10,
+  "partitions": 8,
+  "summary": {
+    "stream-processor": {
+      "replicas": 4,
+      "messages": 300000,
+      "seconds": 12.52,
+      "msg_per_s": 23962,
+      "readings_per_s": 119808
+    },
+    "ts-sink": {
+      "replicas": 4,
+      "messages": 300000,
+      "seconds": 55.11,
+      "msg_per_s": 5444,
+      "readings_per_s": 27218
+    }
+  },
+  "replicas": [
+    {
+      "role": "stream-processor",
+      "replica": 0,
+      "partitions": [
+        0,
+        4
+      ],
+      "machines": 1212,
+      "messages": 72720,
+      "seconds": 12.28,
+      "msg_per_s": 5920
+    },
+    {
+      "role": "stream-processor",
+      "replica": 1,
+      "partitions": [
+        1,
+        5
+      ],
+      "machines": 1257,
+      "messages": 75420,
+      "seconds": 12.52,
+      "msg_per_s": 6022
+    },
+    {
+      "role": "stream-processor",
+      "replica": 2,
+      "partitions": [
+        2,
+        6
+      ],
+      "machines": 1230,
+      "messages": 73800,
+      "seconds": 12.15,
+      "msg_per_s": 6074
+    },
+    {
+      "role": "stream-processor",
+      "replica": 3,
+      "partitions": [
+        3,
+        7
+      ],
+      "machines": 1301,
+      "messages": 78060,
+      "seconds": 12.38,
+      "msg_per_s": 6303
+    },
+    {
+      "role": "ts-sink",
+      "replica": 0,
+      "partitions": [
+        0,
+        4
+      ],
+      "machines": 1212,
+      "messages": 72720,
+      "seconds": 55.11,
+      "msg_per_s": 1320
+    },
+    {
+      "role": "ts-sink",
+      "replica": 1,
+      "partitions": [
+        1,
+        5
+      ],
+      "machines": 1257,
+      "messages": 75420,
+      "seconds": 50.43,
+      "msg_per_s": 1496
+    },
+    {
+      "role": "ts-sink",
+      "replica": 2,
+      "partitions": [
+        2,
+        6
+      ],
+      "machines": 1230,
+      "messages": 73800,
+      "seconds": 53.79,
+      "msg_per_s": 1372
+    },
+    {
+      "role": "ts-sink",
+      "replica": 3,
+      "partitions": [
+        3,
+        7
+      ],
+      "machines": 1301,
+      "messages": 78060,
+      "seconds": 49.19,
+      "msg_per_s": 1587
+    }
+  ]
+}

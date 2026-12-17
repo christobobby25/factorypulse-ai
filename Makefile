@@ -1,6 +1,6 @@
 # FactoryPulse AI: local developer commands (requires Docker and uv).
 .PHONY: help up down db migrate seed reseed api test test-unit lint typecheck check stack logs streaming workers sim smoke \
-	agents demo web web-check e2e openapi infra-check
+	agents demo web web-check e2e openapi infra-check bench-db bench-up bench-down bench-queries bench-load bench-locust
 
 BACKEND := cd backend &&
 
@@ -81,3 +81,34 @@ infra-check:     ## Terraform fmt/validate, tflint and Checkov in Docker (never 
 	infra/scripts/check.sh
 
 check: lint typecheck test web-check  ## Everything CI runs (except e2e and infra-check)
+
+# ---- Benchmarks (M10, docs/benchmarks.md): a separate database, factorypulse_bench, with the large profile.
+BENCH_ENV := FP_DATABASE_URL=postgresql+psycopg://fp_app_login:fp_app_dev@localhost:5432/factorypulse_bench \
+	FP_DATABASE_OWNER_URL=postgresql+psycopg://fp_owner:fp_owner_dev@localhost:5432/factorypulse_bench \
+	FP_WORKER_DATABASE_URL=postgresql+psycopg://fp_worker_login:fp_worker_dev@localhost:5432/factorypulse_bench \
+	FP_DEV_STATE_DIR=.dev/bench
+BENCH_COMPOSE := docker compose -f docker-compose.yml -f bench/compose.bench.yml
+LOCUST_ARGS ?= -u 100 -r 10 -t 5m
+
+bench-db: db     ## Benchmark DB: large profile (5,000 machines) + 17 h of history at 30 s (51M readings)
+	docker compose exec -T postgres psql -U fp_owner -d postgres \
+		-c "DROP DATABASE IF EXISTS factorypulse_bench WITH (FORCE)" -c "CREATE DATABASE factorypulse_bench"
+	$(BACKEND) $(BENCH_ENV) uv run alembic upgrade head
+	$(BACKEND) $(BENCH_ENV) uv run fp-seed seed --profile large
+	$(BACKEND) $(BENCH_ENV) uv run fp-sim backfill --hours $(or $(HOURS),17) --interval 30
+
+bench-up:        ## Switch the container stack to the benchmark DB
+	$(BENCH_COMPOSE) up -d --wait migrate api stream-processor ts-sink correlator agent-worker executor mcp-server
+
+bench-down:      ## Switch the container stack back to the demo DB
+	docker compose up -d --wait migrate api stream-processor ts-sink correlator agent-worker executor mcp-server
+
+bench-queries:   ## Time-series query latency on the backfilled store
+	$(BACKEND) $(BENCH_ENV) uv run fp-bench queries --iterations $(or $(ITERATIONS),200) $(if $(END),--end $(END))
+
+bench-load:      ## 5,000 msg/s ingestion, detection and agent latency (needs bench-up; DURATION=2700)
+	bench/load.sh
+
+bench-locust:    ## Locust: 100 concurrent users on the benchmark DB (needs bench-up)
+	uvx --from locust locust -f bench/locustfile.py --headless $(LOCUST_ARGS) --host http://localhost:8000 \
+		--csv bench/results/$$(date -u +%Y-%m-%d)-locust --html bench/results/$$(date -u +%Y-%m-%d)-locust.html

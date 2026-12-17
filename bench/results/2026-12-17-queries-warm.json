@@ -1,0 +1,103 @@
+{
+  "measured_at": "2026-12-17T17:59:25.892425+00:00",
+  "environment": {
+    "python": "3.12.15",
+    "machine": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": "14",
+    "memory_bytes": "25769803776",
+    "docker": "14 CPUs, 8318976000 bytes, 29.8.0"
+  },
+  "ts_readings_rows": 136953440,
+  "ts_minute_rows": 22922500,
+  "machines": 5000,
+  "lines": 500,
+  "window": {
+    "start": "2026-12-14T02:34:00+00:00",
+    "end": "2026-12-14T19:34:00+00:00",
+    "newest_reading": "2026-12-17T17:42:03+00:00"
+  },
+  "iterations": 200,
+  "cases": [
+    {
+      "name": "series_raw_1h_10s",
+      "description": "one sensor, last hour, 10 s bins (raw readings)",
+      "iterations": 200,
+      "p50_ms": 18.79,
+      "p95_ms": 29.65,
+      "p99_ms": 41.52,
+      "max_ms": 43.29,
+      "mean_rows": 119.9
+    },
+    {
+      "name": "series_raw_6h_30s",
+      "description": "one sensor, last 6 h, 30 s bins (raw readings)",
+      "iterations": 200,
+      "p50_ms": 82.9,
+      "p95_ms": 117.68,
+      "p99_ms": 136.09,
+      "max_ms": 138.02,
+      "mean_rows": 719.6
+    },
+    {
+      "name": "series_rollup_24h_5m",
+      "description": "one sensor, last 24 h, 5 min bins (minute rollup)",
+      "iterations": 200,
+      "p50_ms": 153.71,
+      "p95_ms": 229.46,
+      "p99_ms": 267.78,
+      "max_ms": 837.31,
+      "mean_rows": 205.0
+    },
+    {
+      "name": "series_rollup_all_1h",
+      "description": "one sensor, whole history, 1 h bins (minute rollup)",
+      "iterations": 200,
+      "p50_ms": 117.13,
+      "p95_ms": 194.48,
+      "p99_ms": 213.07,
+      "max_ms": 244.25,
+      "mean_rows": 18.0
+    },
+    {
+      "name": "line_health_1h",
+      "description": "one line (10 machines), last hour",
+      "iterations": 200,
+      "p50_ms": 24.74,
+      "p95_ms": 80.26,
+      "p99_ms": 92.37,
+      "max_ms": 110.46,
+      "mean_rows": 10.0
+    },
+    {
+      "name": "line_health_24h",
+      "description": "one line (10 machines), last 24 h",
+      "iterations": 200,
+      "p50_ms": 1049.45,
+      "p95_ms": 1558.42,
+      "p99_ms": 2019.3,
+      "max_ms": 2775.92,
+      "mean_rows": 10.0
+    },
+    {
+      "name": "org_rate_1h",
+      "description": "whole organization, readings per minute from the minute rollup, last hour (the M9 System Monitoring query)",
+      "iterations": 200,
+      "p50_ms": 493.76,
+      "p95_ms": 539.76,
+      "p99_ms": 579.33,
+      "max_ms": 584.73,
+      "mean_rows": 60.0
+    },
+    {
+      "name": "org_ingest_24h",
+      "description": "whole organization, readings per hour from the ingest counters, last 24 h (M10)",
+      "iterations": 200,
+      "p50_ms": 0.94,
+      "p95_ms": 1.84,
+      "p99_ms": 2.02,
+      "max_ms": 2.72,
+      "mean_rows": 18.0
+    }
+  ]
+}

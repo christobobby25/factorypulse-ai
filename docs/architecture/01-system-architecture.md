@@ -194,7 +194,7 @@ Every service that changes PostgreSQL and also publishes an event uses the **tra
 
 | Spec item | What we do instead / additionally | Reason |
 |---|---|---|
-| Azure Stream Analytics | Not in v1. Windowing and detection run in a tested Python service. | ASA cannot run in CI or locally with realistic tests. It is billed per SU-hour even when idle, and its detectors are hard to unit test. Revisit in M10 if the Python service cannot reach throughput. |
+| Azure Stream Analytics | Not in v1. Windowing and detection run in a tested Python service. | ASA cannot run in CI or locally with realistic tests. It is billed per SU-hour even when idle, and its detectors are hard to unit test. M10 measured one stream-processor process at 13,600 msg/s (2.7× the 5k target, [benchmarks §4.2](../benchmarks.md#42-consumer-capacity)), so ASA stays out. |
 | Azure Digital Twins | Deferred. An app-level twin model with DTDL export instead. | ADT adds a second source of truth and sync cost for a hierarchy PostgreSQL already models. Spec §9 allows this. |
 | Simulator → IoT Hub at 5k msg/s | IoT Hub path at dev volume; benchmark path goes straight to Event Hubs ("edge gateway" mode). | 5k msg/s ≈ 432M messages/day, which needs about 2× IoT Hub S3 units (on the order of US$5k/month list price, to be confirmed). |
 | Entra multi-tenant per manufacturing org | Demo uses one Entra workforce tenant; org membership is mapped in the DB. The design is compatible with multi-tenant app registration or Entra External ID. | Avoids needing several customer Entra tenants for a demo. |

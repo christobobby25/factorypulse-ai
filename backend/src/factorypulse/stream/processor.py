@@ -179,6 +179,9 @@ class _Tracker:
     z_streak: dict[str, int] = field(default_factory=dict)
     throughput: deque[tuple[int, bool]] = field(default_factory=lambda: deque(maxlen=60))
     last_window_count: int | None = None
+    # End of the last closed window. A reading for a window that already closed (its gateway lags the partition's
+    # watermark by more than the grace) is late: reopening the window would count those seconds twice (M10).
+    closed_until: float | None = None
     episodes: dict[tuple[str, str | None], _Episode] = field(default_factory=dict)
     dirty: bool = False
 
@@ -248,6 +251,9 @@ class StreamProcessor:
 
         w = self.config.window_s
         window_start = math.floor(ts / w) * w
+        if tracker.closed_until is not None and window_start < tracker.closed_until:
+            self.stats.late += 1
+            return out
         if tracker.window is None:
             tracker.window = _Window(start=window_start)
         elif window_start > tracker.window.start:
@@ -347,6 +353,7 @@ class StreamProcessor:
         self.stats.windows += 1
         cfg = self.config
         end = win.start + cfg.window_s
+        tracker.closed_until = end if tracker.closed_until is None else max(tracker.closed_until, end)
         means = win.means()
         triggered: dict[tuple[str, str | None], tuple[AnomalyType, Severity, dict[str, Any]]] = {}
         if win.production_last is not None:

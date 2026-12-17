@@ -1,0 +1,69 @@
+{
+  "measured_at": "2026-12-14T21:30:09.865214+00:00",
+  "environment": {
+    "python": "3.12.15",
+    "machine": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": "14",
+    "memory_bytes": "25769803776",
+    "docker": "14 CPUs, 8318976000 bytes, 29.8.0"
+  },
+  "start": "2026-12-14T20:22:00+00:00",
+  "ticks": 60,
+  "per_event": 10,
+  "partitions": 8,
+  "summary": {
+    "stream-processor": {
+      "replicas": 1,
+      "messages": 300000,
+      "seconds": 22.26,
+      "msg_per_s": 13477,
+      "readings_per_s": 67385
+    },
+    "ts-sink": {
+      "replicas": 1,
+      "messages": 300000,
+      "seconds": 46.63,
+      "msg_per_s": 6434,
+      "readings_per_s": 32168
+    }
+  },
+  "replicas": [
+    {
+      "role": "stream-processor",
+      "replica": 0,
+      "partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "machines": 5000,
+      "messages": 300000,
+      "seconds": 22.26,
+      "msg_per_s": 13477
+    },
+    {
+      "role": "ts-sink",
+      "replica": 0,
+      "partitions": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "machines": 5000,
+      "messages": 300000,
+      "seconds": 46.63,
+      "msg_per_s": 6434
+    }
+  ]
+}

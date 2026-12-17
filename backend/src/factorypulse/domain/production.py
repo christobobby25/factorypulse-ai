@@ -32,6 +32,17 @@ from factorypulse.domain.maintenance import next_number
 from factorypulse.domain.operations import Page, keyset_page, newest_first
 from factorypulse.events.models import BusinessSignal, CloudEvent
 
+# Lines with their factory as one MATERIALIZED lookup joined on line_id (M10). Joined table by table, the planner
+# estimated the RLS-filtered factories at 1 row and paired every factory with every metric row before matching
+# lines: 0.9 s per query for one organization in the large profile (docs/benchmarks.md).
+LINE_FACTORY_CTE = """
+WITH lf AS MATERIALIZED (
+    SELECT pl.id AS line_id, pl.code AS line_code, pl.name AS line_name,
+           f.id AS factory_id, f.code AS factory_code, f.name AS factory_name, f.timezone
+    FROM production_lines pl JOIN departments d ON d.id = pl.department_id JOIN factories f ON f.id = d.factory_id
+)
+"""
+
 SOURCE = "/factorypulse/api/production"
 
 OrderStatus = Literal["PLANNED", "RELEASED", "IN_PROGRESS", "ON_HOLD", "COMPLETED", "CANCELLED"]
@@ -393,13 +404,13 @@ async def metrics_summary(
         return []
     scope_sql = "" if paths is None else "AND pm.scope_path <@ ANY(CAST(:paths AS ltree[]))"
     key_sql, code_sql, name_sql = (
-        ("f.id", "f.code", "f.name")
+        ("lf.factory_id", "lf.factory_code", "lf.factory_name")
         if group_by == "factory"
-        else ("pl.id", "pl.code", "f.code || ' ' || pl.code || ' — ' || pl.name")
+        else ("lf.line_id", "lf.line_code", "lf.factory_code || ' ' || lf.line_code || ' — ' || lf.line_name")
     )
     rows = (
         await ctx.session.execute(
-            text(f"""
+            text(f"""{LINE_FACTORY_CTE}
             SELECT {key_sql} AS key, min({code_sql}) AS code, min({name_sql}) AS name,
                    count(*) AS hours, sum(pm.units_produced) AS produced, sum(pm.units_target) AS target,
                    sum(pm.units_scrapped) AS scrapped, sum(pm.downtime_minutes) AS downtime,
@@ -407,9 +418,7 @@ async def metrics_summary(
                    sum(pm.performance * pm.availability * pm.units_target) AS perf_num,
                    sum(pm.availability * pm.units_target) FILTER (WHERE pm.performance IS NOT NULL) AS perf_den
             FROM production_metrics pm
-            JOIN production_lines pl ON pl.id = pm.line_id
-            JOIN departments d ON d.id = pl.department_id
-            JOIN factories f ON f.id = d.factory_id
+            JOIN lf ON lf.line_id = pm.line_id
             WHERE pm.granularity = 'HOUR' AND pm.period_start >= :start AND pm.period_start < :end {scope_sql}
             GROUP BY {key_sql}
             ORDER BY 2

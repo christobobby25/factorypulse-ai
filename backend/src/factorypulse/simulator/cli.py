@@ -9,6 +9,7 @@ Examples:
     fp-sim evaluate --scenario mixed --duration 6600 --seeds 3 5 8          # detector precision / recall
     fp-sim business --scenario business_mixed --hours 6 --seed 7           # business rules (writes to the DB)
     fp-sim business --scenario supplier_disruption --transport http         # through the API's ERP/MES feed
+    fp-sim backfill --hours 17 --interval 30                               # history straight into the store (M10)
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from factorypulse.core.config import get_settings
 from factorypulse.core.db import make_sync_engine
 from factorypulse.core.telemetry import configure_from_settings, shutdown
 from factorypulse.events.models import MachineTelemetry
-from factorypulse.simulator import business
+from factorypulse.simulator import backfill, business
 from factorypulse.simulator.engine import Simulator
 from factorypulse.simulator.evaluate import run_evaluation
 from factorypulse.simulator.fleet import MachineSpec, load_fleet, synthetic_fleet
@@ -53,6 +54,12 @@ def _fleet(args: argparse.Namespace) -> list[MachineSpec]:
         fleet = load_fleet(conn, org_slug=args.org, factory_code=args.factory, line_limit=args.lines)
     if not fleet:
         sys.exit("no machines found: seed the database first (make seed) or use --synthetic")
+    shard = getattr(args, "shard", None)
+    if shard:  # i/n: every n-th machine from i, so n processes together drive the whole fleet (M10 load tests)
+        i, n = (int(x) for x in shard.split("/"))
+        if not 0 <= i < n:
+            sys.exit("--shard must be i/n with 0 <= i < n")
+        fleet = fleet[i::n]
     return fleet
 
 
@@ -74,12 +81,15 @@ async def _run(args: argparse.Namespace) -> None:
     if args.ground_truth:
         labels = [g.as_dict() for g in ground_truth(injections, start)]
         Path(args.ground_truth).write_text(  # noqa: ASYNC240
-            json.dumps({"seed": args.seed, "start": start.isoformat(), "labels": labels}, indent=2)
+            json.dumps(
+                {"seed": args.seed, "start": start.isoformat(), "duration_s": args.duration, "labels": labels},
+                indent=2,
+            )
         )
     settings = get_settings()
     transport: Transport
     if args.transport == "eventhubs":
-        transport = EventHubTransport(settings, max_events_per_s=args.max_rate)
+        transport = EventHubTransport(settings, max_events_per_s=args.max_rate, per_event=args.per_event)
     elif args.transport == "iothub":
         if not settings.iothub_hostname:
             raise SystemExit("--transport iothub needs FP_IOTHUB_HOSTNAME")
@@ -178,6 +188,32 @@ def _post_events(api_url: str, world: business.World, events: list[business.Feed
     print(json.dumps({"events": len(events), "status_codes": codes}))
 
 
+def _backfill(args: argparse.Namespace) -> None:
+    settings = get_settings()
+    args.synthetic = False
+    fleet = _fleet(args)
+    p = backfill.plan(args.hours, args.interval, args.seed, _start(args.end) if args.end else None)
+    print(json.dumps(backfill.describe(p, fleet)))
+    if args.dry_run:
+        return
+    dsn = backfill.libpq_dsn(settings.database_owner_url)
+    if backfill.window_has_data(dsn, fleet, p):
+        sys.exit("the window already holds readings for these machines: delete them or choose another --end")
+    r = backfill.run_backfill(dsn, fleet, p, args.workers)
+    print(
+        json.dumps(
+            {
+                "machines": r.machines,
+                "workers": r.workers,
+                "readings": r.readings,
+                "minute_rows": r.minute_rows,
+                "seconds": round(r.seconds, 1),
+                "readings_per_second": round(r.readings_per_second),
+            }
+        )
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="fp-sim", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -204,6 +240,10 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--transport", choices=["eventhubs", "iothub", "jsonl"], default="eventhubs")
     run.add_argument("--out", type=Path, help="JSON Lines output file (default stdout)")
     run.add_argument("--ground-truth", help="write ground-truth labels to this JSON file")
+    run.add_argument(
+        "--per-event", type=int, default=1, help="machine messages per Event Hubs event (gateway batching)"
+    )
+    run.add_argument("--shard", help="i/n: drive every n-th machine starting at i (parallel load generators)")
 
     ev = sub.add_parser("evaluate", help="score detectors against ground truth (no I/O)")
     fleet_args(ev)
@@ -221,11 +261,24 @@ def main(argv: list[str] | None = None) -> int:
     biz.add_argument("--out", type=Path, help="JSON Lines output file (jsonl transport)")
     biz.add_argument("--ground-truth", help="write ground-truth labels to this JSON file")
 
+    bf = sub.add_parser("backfill", help="bulk-load healthy history into the local time-series store (M10)")
+    bf.add_argument("--org", help="organization slug (default: all)")
+    bf.add_argument("--factory", help="factory code (default: all)")
+    bf.add_argument("--lines", type=int, help="limit to the first N lines")
+    bf.add_argument("--seed", type=int, default=42)
+    bf.add_argument("--hours", type=float, default=24, help="history length, ending at --end")
+    bf.add_argument("--end", help="end of the window (ISO 8601, default: now)")
+    bf.add_argument("--interval", type=int, default=60, help="seconds between readings per machine")
+    bf.add_argument("--workers", type=int, help="worker processes (default: CPUs - 2)")
+    bf.add_argument("--dry-run", action="store_true", help="print the plan and exit")
+
     args = parser.parse_args(argv)
     if args.command == "scenarios":
         print("\n".join(PRESETS + list(business.BUSINESS_PRESETS)))
     elif args.command == "business":
         _business(args)
+    elif args.command == "backfill":
+        _backfill(args)
     elif args.command == "run":
         configure_from_settings(get_settings(), "factorypulse-simulator")
         try:

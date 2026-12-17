@@ -20,7 +20,7 @@ from azure.core.exceptions import ResourceExistsError, ResourceNotFoundError
 from azure.eventhub import EventData
 from azure.eventhub.aio import EventHubConsumerClient, PartitionContext
 from azure.eventhub.extensions.checkpointstoreblobaio import BlobCheckpointStore
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from factorypulse.core.config import Settings
@@ -94,19 +94,21 @@ def _consumer(settings: Settings, group: str) -> tuple[EventHubConsumerClient, B
     return clients.consumer(settings, group, store), store
 
 
+TELEMETRY_BATCH = TypeAdapter(list[MachineTelemetry])
+
+
 def _parse(
     events: list[EventData], stats: dict[str, int]
 ) -> list[tuple[MachineTelemetry, datetime | None, str | None]]:
-    out = []
+    out: list[tuple[MachineTelemetry, datetime | None, str | None]] = []
     for ev in events:
         try:
-            out.append(
-                (
-                    MachineTelemetry.model_validate_json(ev.body_as_str()),
-                    ev.enqueued_time,
-                    property_traceparent(ev.properties),
-                )
-            )
+            body = ev.body_as_str()
+            traceparent = property_traceparent(ev.properties)
+            if body.lstrip().startswith("["):  # gateway batch (M10): a JSON array of machine messages
+                out.extend((m, ev.enqueued_time, traceparent) for m in TELEMETRY_BATCH.validate_json(body))
+            else:
+                out.append((MachineTelemetry.model_validate_json(body), ev.enqueued_time, traceparent))
         except (ValidationError, ValueError) as exc:
             # Event Hubs has no dead-letter queue; malformed events are counted, logged and skipped.
             stats["invalid"] += 1

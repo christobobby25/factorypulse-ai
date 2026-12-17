@@ -1,0 +1,21 @@
+    5.0s sink     548 rows/s  sink lag 6.47s  processor lag p50 Nones p95 Nones  machines 0
+   10.2s sink    2122 rows/s  sink lag 8.62s  processor lag p50 4.89s p95 5.89s  machines 5000
+   15.5s sink    9021 rows/s  sink lag 10.98s  processor lag p50 7.49s p95 7.49s  machines 5000
+   21.1s sink   13421 rows/s  sink lag 11.52s  processor lag p50 12.98s p95 12.98s  machines 5000
+   26.7s sink   14138 rows/s  sink lag 15.12s  processor lag p50 18.04s p95 19.04s  machines 5000
+   32.6s sink    8222 rows/s  sink lag 20.07s  processor lag p50 14.54s p95 19.54s  machines 5000
+   38.1s sink   14945 rows/s  sink lag 17.58s  processor lag p50 19.88s p95 25.88s  machines 5000
+   44.5s sink   18388 rows/s  sink lag 11.98s  processor lag p50 17.09s p95 26.09s  machines 5000
+   50.7s sink    4745 rows/s  sink lag 16.13s  processor lag p50 22.52s p95 31.52s  machines 5000
+   56.1s sink    4758 rows/s  sink lag 9.55s  processor lag p50 24.17s p95 34.17s  machines 5000
+   61.7s sink    5131 rows/s  sink lag 9.2s  processor lag p50 26.83s p95 36.83s  machines 5000
+   67.4s sink     455 rows/s  sink lag 14.88s  processor lag p50 31.23s p95 45.23s  machines 5000
+   76.8s sink    7526 rows/s  sink lag 24.28s  processor lag p50 36.58s p95 47.58s  machines 5000
+   84.2s sink   13808 rows/s  sink lag 31.7s  processor lag p50 40.91s p95 51.91s  machines 5000
+   93.5s sink    7248 rows/s  sink lag 40.95s  processor lag p50 40.97s p95 53.97s  machines 5000
+  101.6s sink    2402 rows/s  sink lag 47.03s  processor lag p50 42.38s p95 64.38s  machines 5000
+  119.0s sink    3279 rows/s  sink lag 62.49s  processor lag p50 48.54s p95 66.54s  machines 5000
+  133.2s sink    7006 rows/s  sink lag 76.65s  processor lag p50 62.01s p95 74.01s  machines 5000
+  157.7s sink    4034 rows/s  sink lag 101.13s  processor lag p50 66.11s p95 86.11s  machines 5000
+  174.7s sink    5956 rows/s  sink lag 111.16s  processor lag p50 76.66s p95 103.66s  machines 5000
+wrote /Users/christobobby/factorypulse-ai/bench/results/2026-12-14-load/watch.json

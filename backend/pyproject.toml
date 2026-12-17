@@ -53,6 +53,7 @@ fp-openapi = "factorypulse.api.openapi_export:main"
 fp-db = "factorypulse.db_cli:main"
 fp-mcp = "factorypulse.mcp_server.app:main"
 fp-eval = "factorypulse.evals.cli:main"
+fp-bench = "factorypulse.bench.cli:main"
 
 [tool.ruff]
 line-length = 120

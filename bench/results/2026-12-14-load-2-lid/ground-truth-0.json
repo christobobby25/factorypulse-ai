@@ -1,0 +1,62 @@
+{
+  "seed": 100,
+  "start": "2026-12-14T22:36:24+00:00",
+  "duration_s": 2400.0,
+  "labels": [
+    {
+      "kind": "overheating",
+      "machine_id": "1d2ab1cc-6e0a-5a0b-8584-7889ac7ba8e1",
+      "onset": "2026-12-14T22:46:24+00:00",
+      "end": "2026-12-14T23:01:24+00:00",
+      "expected_types": [
+        "OVERHEATING"
+      ]
+    },
+    {
+      "kind": "gradual_degradation",
+      "machine_id": "11a245ed-4af7-5e8a-8f5d-458d1991edbd",
+      "onset": "2026-12-14T22:44:24+00:00",
+      "end": "2026-12-15T00:14:24+00:00",
+      "expected_types": [
+        "ABNORMAL_VIBRATION",
+        "DEGRADATION"
+      ]
+    },
+    {
+      "kind": "abnormal_vibration",
+      "machine_id": "98fdaf69-39c6-584a-9a59-0c5546afcb3b",
+      "onset": "2026-12-14T23:01:24+00:00",
+      "end": "2026-12-14T23:06:24+00:00",
+      "expected_types": [
+        "ABNORMAL_VIBRATION"
+      ]
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "48e26058-8d54-59aa-8435-485a09463db9",
+      "onset": "2026-12-14T23:11:24+00:00",
+      "end": "2026-12-14T23:21:24+00:00",
+      "expected_types": [
+        "FAULT"
+      ]
+    },
+    {
+      "kind": "overheating",
+      "machine_id": "dae8a12c-f1aa-518c-a41c-b182c5aad410",
+      "onset": "2026-12-14T23:26:24+00:00",
+      "end": "2026-12-14T23:36:24+00:00",
+      "expected_types": [
+        "OVERHEATING"
+      ]
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "77618df9-7aa1-522a-9457-6cf8c9833491",
+      "onset": "2026-12-14T23:46:24+00:00",
+      "end": "2026-12-14T23:51:24+00:00",
+      "expected_types": [
+        "FAULT"
+      ]
+    }
+  ]
+}

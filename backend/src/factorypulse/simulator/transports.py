@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import sys
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import IO, Any, Protocol
@@ -37,10 +38,13 @@ class Transport(Protocol):
 
 
 class EventHubTransport:
-    def __init__(self, settings: Settings, *, max_events_per_s: float = 800) -> None:
+    def __init__(self, settings: Settings, *, max_events_per_s: float = 800, per_event: int = 1) -> None:
         # One throughput unit (and the emulator) accepts ~1000 events/s; going over gets the sender throttled with
         # 10 s back-offs, which stalls the stream long enough to look like machines going OFFLINE. Pace instead.
+        # ``per_event`` > 1 is gateway batching (M10): one event carries a JSON array of up to that many machine
+        # messages from the same partition, so a large fleet fits the events/s limit (doc 04 §2.3).
         self.max_events_per_s = max_events_per_s
+        self.per_event = max(1, per_event)
         self._next_send = 0.0
         self.eventhub_name = settings.eventhub_name
         self.client = clients.producer(settings)
@@ -72,16 +76,23 @@ class EventHubTransport:
 
     async def _send_group(self, pid: str, group: list[MachineTelemetry], traceparent: str | None) -> None:
         batch = await self.client.create_batch(partition_id=pid)
-        for m in group:
-            event = EventData(m.model_dump_json())
+        for chunk in (group[i : i + self.per_event] for i in range(0, len(group), self.per_event)):
+            m = chunk[0]
+            if len(chunk) == 1:
+                event = EventData(m.model_dump_json())
+                event_id = str(m.event_id)
+            else:  # gateway batch: a JSON array; its id is derived from its members, so a resend has the same id
+                event = EventData("[" + ",".join(x.model_dump_json() for x in chunk) + "]")
+                event_id = str(uuid.uuid5(m.event_id, f"batch:{len(chunk)}:{chunk[-1].event_id}"))
             event.content_type = "application/json"
             event.properties = {
                 "ce_specversion": "1.0",
                 "ce_type": MachineTelemetry.TYPE,
-                "ce_id": str(m.event_id),
+                "ce_id": event_id,
                 "ce_source": "/factorypulse/simulator",
-                "orgid": str(m.org_id),
+                "orgid": str(m.org_id),  # every member shares the partition, not necessarily the organization
                 "ingress_path": "gateway",
+                **({"fp_batch": len(chunk)} if len(chunk) > 1 else {}),
                 **({"traceparent": traceparent} if traceparent else {}),
             }
             try:

@@ -1,0 +1,35 @@
+simulating 834 machines from 2026-12-14T22:36:24+00:00 for 2400.0s (scenario=mixed, seed=101, speed=1.0)
+Traceback (most recent call last):
+  File "/Users/christobobby/factorypulse-ai/backend/.venv/bin/fp-sim", line 10, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/Users/christobobby/factorypulse-ai/backend/src/factorypulse/simulator/cli.py", line 285, in main
+    asyncio.run(_run(args))
+  File "/Users/christobobby/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/Users/christobobby/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/christobobby/.local/share/uv/python/cpython-3.12.15-macos-aarch64-none/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/Users/christobobby/factorypulse-ai/backend/src/factorypulse/simulator/cli.py", line 127, in _run
+    await transport.send(buffer)
+  File "/Users/christobobby/factorypulse-ai/backend/src/factorypulse/simulator/transports.py", line 74, in send
+    await self._send_group(pid, group, telemetry.current_traceparent())
+  File "/Users/christobobby/factorypulse-ai/backend/src/factorypulse/simulator/transports.py", line 104, in _send_group
+    await self._send(batch)
+  File "/Users/christobobby/factorypulse-ai/backend/src/factorypulse/simulator/transports.py", line 114, in _send
+    await self.client.send_batch(batch)
+  File "/Users/christobobby/factorypulse-ai/backend/.venv/lib/python3.12/site-packages/azure/eventhub/aio/_producer_client_async.py", line 708, in send_batch
+    await cast(EventHubProducer, self._producers[partition_id]).send(
+  File "/Users/christobobby/factorypulse-ai/backend/.venv/lib/python3.12/site-packages/azure/eventhub/aio/_producer_async.py", line 257, in send
+    await self._send_event_data_with_retry(timeout=timeout)
+  File "/Users/christobobby/factorypulse-ai/backend/.venv/lib/python3.12/site-packages/azure/eventhub/aio/_producer_async.py", line 143, in _send_event_data_with_retry
+    await self._do_retryable_operation(self._send_event_data, timeout=timeout)
+  File "/Users/christobobby/factorypulse-ai/backend/.venv/lib/python3.12/site-packages/azure/eventhub/aio/_client_base_async.py", line 503, in _do_retryable_operation
+    raise last_exception from None
+azure.eventhub.exceptions.ConnectError: Failed to initiate the connection due to exception: Multiple exceptions: [Errno 61] Connect call failed ('::1', 5672, 0, 0), [Errno 61] Connect call failed ('127.0.0.1', 5672)
+Error condition: ErrorCondition.SocketError
+ Error Description: Failed to initiate the connection due to exception: Multiple exceptions: [Errno 61] Connect call failed ('::1', 5672, 0, 0), [Errno 61] Connect call failed ('127.0.0.1', 5672)

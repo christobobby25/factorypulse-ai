@@ -50,7 +50,7 @@ One message per **machine per tick**, carrying all of that machine's sensor read
 
 | Field | Rules |
 |---|---|
-| `seq` | `floor(epoch_ms(ts) / interval_ms)`: monotonic per machine, and identical whenever the same period is regenerated or re-sent, so replays dedupe. The **duplicate key** is `(machine_id, seq)` |
+| `seq` | `floor(epoch_ms(ts) / interval_ms)`: monotonic per machine, and identical whenever the same period is regenerated or re-sent, so replays dedupe. The **duplicate key** is `(machine_id, seq)` in the stream-processor. In the local time-series store it is `(machine_id, sensor_type, ts)` (as built, M10), which a replay matches just as exactly |
 | `ts` | Device time (event time). Windows use it, never enqueue time. Readings for an already-closed window (5 s grace) are counted as late and dropped. *The ±5 min enqueue-skew check is planned, not yet enforced (M9).* |
 | `state` | `RUNNING · IDLE · STOPPED · FAULT · MAINTENANCE · OFFLINE` |
 | `quality` | `GOOD · UNCERTAIN · BAD` (OPC UA-style) |
@@ -78,6 +78,10 @@ One message per **machine per tick**, carrying all of that machine's sensor read
 | `$Default` | Unused (reserved for debugging) | — |
 
 **Local emulator (M2):** 8 partitions; consumer groups `stream-processor`, `ts-sink`, `replay` (`deploy/local/eventhubs-config.json`). Checkpoints go to Azurite. The simulator sends with explicit partition ids, `machine_uuid mod partitions`, which gives the same per-machine affinity as a partition key while letting one batch per partition carry many machines. Both the emulator and one Standard throughput unit accept about 1,000 events/s; above that the sender is throttled with 10 s back-offs. Those stalls are long enough to look like machines going OFFLINE, so `fp-sim` paces itself (default 800 events/s, `--max-rate`).
+
+**Gateway batching (as built, M10).** A gateway may put several machine messages in one event: the body is a JSON array of `com.factorypulse.telemetry.machine.v1` objects, with the same CloudEvents properties plus `fp_batch` (the member count). All members share the event's partition, so each machine still lands on one partition and keeps its order. The batch's `ce_id` is derived from its members (UUIDv5), so a resend carries the same id. Dedup still happens per member, on `(machine_id, seq)`. The stream-processor and ts-sink accept both forms, and a malformed batch is counted as invalid and skipped as a whole. ADX's data connection already reads `MULTIJSON`, which takes arrays. `fp-sim run --per-event N` turns batching on; the default of 1 keeps one message per event.
+
+Why: 5,000 machines at 1 Hz would be 5,000 events/s, five times the emulator's limit. With 10 messages per event it is 500 events/s. Batching changes the event count, not the bytes. On Azure the 1 MB/s-per-TU ingress limit still applies (≈ 3 MB/s at 5k msg/s, so 3–4 TUs instead of 5). The M10 ingestion benchmark uses batching ([benchmarks](../benchmarks.md)).
 
 ### 2.2 Duplicate protection and replay
 

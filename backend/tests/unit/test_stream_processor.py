@@ -145,3 +145,26 @@ def test_health_reflects_active_anomalies(fleet: list[MachineSpec]) -> None:
     assert states[target].active_anomalies == 1
     assert states[target].health_score < min(s.health_score for mid, s in states.items() if mid != target)
     assert proc.take_dirty_states() == []
+
+
+def test_a_lagging_gateway_does_not_fake_a_throughput_drop(fleet: list[MachineSpec]) -> None:
+    """Two gateways share a partition; one delivers 8 s behind the other (beyond the 5 s grace), as at startup
+    or after a reconnect. Its windows close on the leader's watermark before their last readings arrive. Those
+    readings are late and dropped: they must not reopen a closed window, which would count the same 10 s twice and
+    make the 5-minute throughput window look short of production (M10, found at fleet scale)."""
+    lagging = {m.info.machine_id for m in fleet[: len(fleet) // 2]}
+    proc = _processor(fleet)
+    out: list[DetectedAnomaly] = []
+    ticks = list(Simulator(fleet, seed=11, start=START).ticks(1200))
+    for i, tick in enumerate(ticks):
+        for msg in tick.messages:
+            if msg.machine_id not in lagging:
+                out += proc.process(msg, tick.ts)
+        if i >= 8:
+            delayed = ticks[i - 8]
+            for msg in delayed.messages:
+                if msg.machine_id in lagging:
+                    out += proc.process(msg, tick.ts)
+        out += proc.advance_watermark(tick.ts)
+    assert [a.anomaly_type for a in out if a.anomaly_type is AnomalyType.THROUGHPUT_DROP] == []
+    assert proc.stats.late > 0

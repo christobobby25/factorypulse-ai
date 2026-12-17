@@ -1,0 +1,49 @@
+{
+  "measured_at": "2026-12-17T17:44:13.929403+00:00",
+  "environment": {
+    "python": "3.12.15",
+    "machine": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": "14",
+    "memory_bytes": "25769803776",
+    "docker": "14 CPUs, 8318976000 bytes, 29.8.0"
+  },
+  "faults": [
+    {
+      "kind": "sudden_failure",
+      "machine_id": "1d2ab1cc-6e0a-5a0b-8584-7889ac7ba8e1",
+      "onset": "2026-12-17T17:37:04+00:00",
+      "detected": true,
+      "anomaly_type": "FAULT",
+      "onset_to_detected_s": 2.7,
+      "pipeline_s": 0.045
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "56f556ab-efa6-5ea4-aa57-b390ebc9f16b",
+      "onset": "2026-12-17T17:37:04+00:00",
+      "detected": true,
+      "anomaly_type": "FAULT",
+      "onset_to_detected_s": 2.7,
+      "pipeline_s": 0.033
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "2a7f0b47-29b6-5e30-85d6-cff1004eb5c5",
+      "onset": "2026-12-17T17:37:04+00:00",
+      "detected": true,
+      "anomaly_type": "FAULT",
+      "onset_to_detected_s": 2.4,
+      "pipeline_s": 0.061
+    }
+  ],
+  "detected": 3,
+  "injected": 3,
+  "not_due": 0,
+  "pipeline_all_anomalies": {
+    "count": 3,
+    "p50_s": 0.045,
+    "p95_s": 0.061,
+    "max_s": 0.061
+  }
+}

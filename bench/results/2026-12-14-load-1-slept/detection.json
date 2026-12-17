@@ -1,0 +1,183 @@
+{
+  "measured_at": "2026-12-14T22:30:35.490943+00:00",
+  "environment": {
+    "python": "3.12.15",
+    "machine": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": "14",
+    "memory_bytes": "25769803776",
+    "docker": "14 CPUs, 8318976000 bytes, 29.8.0"
+  },
+  "faults": [
+    {
+      "kind": "overheating",
+      "machine_id": "1d2ab1cc-6e0a-5a0b-8584-7889ac7ba8e1",
+      "onset": "2026-12-14T21:44:15+00:00",
+      "detected": true,
+      "anomaly_type": "OVERHEATING",
+      "onset_to_detected_s": 69.1,
+      "pipeline_s": 1.405
+    },
+    {
+      "kind": "gradual_degradation",
+      "machine_id": "11a245ed-4af7-5e8a-8f5d-458d1991edbd",
+      "onset": "2026-12-14T21:42:15+00:00",
+      "detected": true,
+      "anomaly_type": "DEGRADATION",
+      "onset_to_detected_s": 1038.2,
+      "pipeline_s": 1.017
+    },
+    {
+      "kind": "abnormal_vibration",
+      "machine_id": "98fdaf69-39c6-584a-9a59-0c5546afcb3b",
+      "onset": "2026-12-14T21:59:15+00:00",
+      "detected": true,
+      "anomaly_type": "ABNORMAL_VIBRATION",
+      "onset_to_detected_s": 18.3,
+      "pipeline_s": 1.038
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "48e26058-8d54-59aa-8435-485a09463db9",
+      "onset": "2026-12-14T22:09:15+00:00",
+      "detected": true,
+      "anomaly_type": "FAULT",
+      "onset_to_detected_s": 559.3,
+      "pipeline_s": 0.054
+    },
+    {
+      "kind": "overheating",
+      "machine_id": "dae8a12c-f1aa-518c-a41c-b182c5aad410",
+      "onset": "2026-12-14T22:24:15+00:00",
+      "detected": false,
+      "anomaly_type": null,
+      "onset_to_detected_s": null,
+      "pipeline_s": null
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "77618df9-7aa1-522a-9457-6cf8c9833491",
+      "onset": "2026-12-14T22:44:15+00:00",
+      "detected": false,
+      "anomaly_type": null,
+      "onset_to_detected_s": null,
+      "pipeline_s": null
+    },
+    {
+      "kind": "overheating",
+      "machine_id": "56f556ab-efa6-5ea4-aa57-b390ebc9f16b",
+      "onset": "2026-12-14T21:44:15+00:00",
+      "detected": true,
+      "anomaly_type": "OVERHEATING",
+      "onset_to_detected_s": 71.0,
+      "pipeline_s": 3.31
+    },
+    {
+      "kind": "gradual_degradation",
+      "machine_id": "21e70666-e4e0-585c-be70-890f427401a0",
+      "onset": "2026-12-14T21:42:15+00:00",
+      "detected": true,
+      "anomaly_type": "DEGRADATION",
+      "onset_to_detected_s": 1068.3,
+      "pipeline_s": 1.073
+    },
+    {
+      "kind": "abnormal_vibration",
+      "machine_id": "10c8528d-471c-5a18-8395-2e4619160e41",
+      "onset": "2026-12-14T21:59:15+00:00",
+      "detected": true,
+      "anomaly_type": "ABNORMAL_VIBRATION",
+      "onset_to_detected_s": 8.7,
+      "pipeline_s": 1.073
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "1e2e4a07-e8dc-556d-ab4e-81c2f524599a",
+      "onset": "2026-12-14T22:09:15+00:00",
+      "detected": true,
+      "anomaly_type": "FAULT",
+      "onset_to_detected_s": 559.2,
+      "pipeline_s": 0.105
+    },
+    {
+      "kind": "overheating",
+      "machine_id": "d6fbea28-46f5-5a83-a286-44d8e5940ec0",
+      "onset": "2026-12-14T22:24:15+00:00",
+      "detected": false,
+      "anomaly_type": null,
+      "onset_to_detected_s": null,
+      "pipeline_s": null
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "a1c7190c-57d1-5cb1-8fe9-0e3ff23e9fa9",
+      "onset": "2026-12-14T22:44:15+00:00",
+      "detected": false,
+      "anomaly_type": null,
+      "onset_to_detected_s": null,
+      "pipeline_s": null
+    },
+    {
+      "kind": "overheating",
+      "machine_id": "2a7f0b47-29b6-5e30-85d6-cff1004eb5c5",
+      "onset": "2026-12-14T21:44:15+00:00",
+      "detected": true,
+      "anomaly_type": "OVERHEATING",
+      "onset_to_detected_s": 58.9,
+      "pipeline_s": 1.517
+    },
+    {
+      "kind": "gradual_degradation",
+      "machine_id": "0b71bba1-7f83-5113-b051-9e717d859d3e",
+      "onset": "2026-12-14T21:42:15+00:00",
+      "detected": true,
+      "anomaly_type": "DEGRADATION",
+      "onset_to_detected_s": 1048.2,
+      "pipeline_s": 1.038
+    },
+    {
+      "kind": "abnormal_vibration",
+      "machine_id": "9b787e45-39ba-5486-ad11-a3ed73f393ad",
+      "onset": "2026-12-14T21:59:15+00:00",
+      "detected": true,
+      "anomaly_type": "ABNORMAL_VIBRATION",
+      "onset_to_detected_s": 8.3,
+      "pipeline_s": 1.054
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "dabbc6ab-8f2f-515a-a34c-b8882075fd2b",
+      "onset": "2026-12-14T22:09:15+00:00",
+      "detected": true,
+      "anomaly_type": "FAULT",
+      "onset_to_detected_s": 559.1,
+      "pipeline_s": 0.208
+    },
+    {
+      "kind": "overheating",
+      "machine_id": "b26e59a1-9213-552f-a3c0-4feb7e6d45d4",
+      "onset": "2026-12-14T22:24:15+00:00",
+      "detected": false,
+      "anomaly_type": null,
+      "onset_to_detected_s": null,
+      "pipeline_s": null
+    },
+    {
+      "kind": "sudden_failure",
+      "machine_id": "ea6a2e90-ac4d-51e9-85d3-fb5638d504a5",
+      "onset": "2026-12-14T22:44:15+00:00",
+      "detected": false,
+      "anomaly_type": null,
+      "onset_to_detected_s": null,
+      "pipeline_s": null
+    }
+  ],
+  "detected": 12,
+  "injected": 18,
+  "pipeline_all_anomalies": {
+    "count": 153,
+    "p50_s": 6.844,
+    "p95_s": 13.51,
+    "max_s": 16.228
+  }
+}

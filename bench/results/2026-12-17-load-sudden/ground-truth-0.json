@@ -1,0 +1,16 @@
+{
+  "seed": 100,
+  "start": "2026-12-17T17:27:04+00:00",
+  "duration_s": 900.0,
+  "labels": [
+    {
+      "kind": "sudden_failure",
+      "machine_id": "1d2ab1cc-6e0a-5a0b-8584-7889ac7ba8e1",
+      "onset": "2026-12-17T17:37:04+00:00",
+      "end": "2026-12-17T17:47:04+00:00",
+      "expected_types": [
+        "FAULT"
+      ]
+    }
+  ]
+}

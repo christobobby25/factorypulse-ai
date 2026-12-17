@@ -290,7 +290,8 @@ async def metrics_summary(ctx: Ctx, hours: int) -> MetricsSummary:
         (
             await ctx.session.execute(
                 text("""SELECT
-                  (SELECT coalesce(sum(n), 0) FROM ts_minute WHERE minute >= :start AND minute < :end) AS readings,
+                  (SELECT coalesce(sum(readings), 0) FROM ts_ingest_minute WHERE minute >= :start AND minute < :end)
+                    AS readings,
                   (SELECT count(*) FROM machine_anomalies WHERE window_start >= :start AND window_start < :end)
                     AS anomalies,
                   (SELECT count(*) FROM incidents WHERE opened_at >= :start AND opened_at < :end) AS opened,
@@ -325,7 +326,8 @@ async def metrics_summary(ctx: Ctx, hours: int) -> MetricsSummary:
             WITH h AS (SELECT generate_series(CAST(:start AS timestamptz), CAST(:end AS timestamptz)
                                               - interval '1 hour', interval '1 hour') AS hour)
             SELECT h.hour,
-              coalesce((SELECT sum(n) FROM ts_minute WHERE minute >= h.hour AND minute < h.hour + interval '1 hour'), 0)
+              coalesce((SELECT sum(readings) FROM ts_ingest_minute
+                         WHERE minute >= h.hour AND minute < h.hour + interval '1 hour'), 0)
                 AS readings,
               (SELECT count(*) FROM machine_anomalies
                  WHERE window_start >= h.hour AND window_start < h.hour + interval '1 hour') AS anomalies,

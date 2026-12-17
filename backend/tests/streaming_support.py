@@ -28,7 +28,7 @@ CLEAN_SQL = (
     "DELETE FROM agent_runs",
     "UPDATE machine_anomalies SET incident_id = NULL",
     "DELETE FROM incidents",
-    "TRUNCATE machine_anomalies, machine_state, ts_readings, ts_minute",
+    "TRUNCATE machine_anomalies, machine_state, ts_readings, ts_minute, ts_ingest_minute",
     "DELETE FROM bus_messages",
 )
 

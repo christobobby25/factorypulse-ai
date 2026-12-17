@@ -1,0 +1,123 @@
+{
+  "measured_at": "2026-12-14T20:35:34.551952+00:00",
+  "environment": {
+    "python": "3.12.15",
+    "machine": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": "14",
+    "memory_bytes": "25769803776",
+    "docker": "14 CPUs, 8318976000 bytes, 29.8.0"
+  },
+  "since": "2026-12-14T20:29:17+00:00",
+  "summary": {
+    "runs": 91,
+    "statuses": {
+      "BUDGET_EXCEEDED": 31,
+      "SUCCEEDED": 60
+    },
+    "incident_to_queued_s": {
+      "count": 91,
+      "p50": 0.139,
+      "p95": 0.216,
+      "max": 0.526
+    },
+    "queue_wait_s": {
+      "count": 60,
+      "p50": 3.747,
+      "p95": 12.321,
+      "max": 12.735
+    },
+    "run_duration_s": {
+      "count": 60,
+      "p50": 0.485,
+      "p95": 2.084,
+      "max": 2.403
+    },
+    "incident_to_proposal_s": {
+      "count": 108,
+      "p50": 4.614,
+      "p95": 12.947,
+      "max": 13.469
+    },
+    "steps_per_run": {
+      "count": 91,
+      "p50": 6.0,
+      "p95": 6.0,
+      "max": 6.0
+    },
+    "model_calls_per_run": {
+      "count": 91,
+      "p50": 3.0,
+      "p95": 3.0,
+      "max": 3.0
+    },
+    "specialists_per_run": {
+      "count": 91,
+      "p50": 1.0,
+      "p95": 1.0,
+      "max": 1.0
+    },
+    "tool_call_ms": {
+      "count": 845,
+      "p50": 5.0,
+      "p95": 382.0,
+      "max": 2160.0
+    }
+  },
+  "tool_call_ms_by_tool": {
+    "create_maintenance_request": {
+      "count": 109,
+      "p50": 8.0,
+      "p95": 31.0,
+      "max": 90.0
+    },
+    "get_factory_metrics": {
+      "count": 60,
+      "p50": 7.0,
+      "p95": 121.0,
+      "max": 975.0
+    },
+    "get_incident": {
+      "count": 120,
+      "p50": 4.0,
+      "p95": 9.0,
+      "max": 47.0
+    },
+    "get_machine_anomalies": {
+      "count": 109,
+      "p50": 3.0,
+      "p95": 10.0,
+      "max": 85.0
+    },
+    "get_machine_history": {
+      "count": 109,
+      "p50": 114.0,
+      "p95": 689.0,
+      "max": 1663.0
+    },
+    "get_machine_status": {
+      "count": 109,
+      "p50": 3.0,
+      "p95": 8.0,
+      "max": 13.0
+    },
+    "get_maintenance_history": {
+      "count": 109,
+      "p50": 2.0,
+      "p95": 6.0,
+      "max": 17.0
+    },
+    "handoff_to_maintenance": {
+      "count": 60,
+      "p50": 397.0,
+      "p95": 1828.0,
+      "max": 2160.0
+    },
+    "search_knowledge": {
+      "count": 60,
+      "p50": 2.0,
+      "p95": 6.0,
+      "max": 9.0
+    }
+  }
+}

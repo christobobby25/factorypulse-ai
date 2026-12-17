@@ -1,0 +1,20 @@
+{
+  "measured_at": "2026-12-14T20:35:33.154543+00:00",
+  "environment": {
+    "python": "3.12.15",
+    "machine": "arm64",
+    "cpu": "Apple M4 Pro",
+    "cores": "14",
+    "memory_bytes": "25769803776",
+    "docker": "14 CPUs, 8318976000 bytes, 29.8.0"
+  },
+  "faults": [],
+  "detected": 0,
+  "injected": 0,
+  "pipeline_all_anomalies": {
+    "count": 4248,
+    "p50_s": 23.61,
+    "p95_s": 46.617,
+    "max_s": 60.066
+  }
+}
